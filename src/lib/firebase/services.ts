@@ -1,4 +1,4 @@
-﻿import {
+import {
   collection,
   doc,
   getDoc,
@@ -375,69 +375,15 @@ export async function redeemChargeCodeFirebase(
   newBalance?: number;
   error?: string;
 }> {
-  const cleanCode = codeStr.trim().toUpperCase();
-  if (!cleanCode) return { ok: false, error: "يرجى إدخال كود الشحن" };
-
   try {
-    const q = query(
-      collection(db, "charge_codes"),
-      where("code", "==", cleanCode),
-    );
-    const snap = await getDocs(q);
-    if (snap.empty) {
-      return { ok: false, error: "كود الشحن غير صحيح" };
-    }
-
-    const codeDoc = snap.docs[0];
-    const codeData = codeDoc.data();
-
-    if (codeData.is_used || codeData.isUsed) {
-      return { ok: false, error: "تم استخدام كود الشحن هذا مسبقاً" };
-    }
-
-    const amount = Number(codeData.amount || 0);
-
-    // Mark code as used
-    await updateDoc(doc(db, "charge_codes", codeDoc.id), {
-      is_used: true,
-      isUsed: true,
-      used_by: studentId,
-      usedAt: new Date().toISOString(),
-    });
-
-    // Top up student balance
-    const userRef = doc(db, "users", studentId);
-    const userSnap = await getDoc(userRef);
-    const currentBalance = userSnap.exists()
-      ? Number(userSnap.data().walletBalance || 0)
-      : 0;
-    const newBalance = currentBalance + amount;
-
-    if (userSnap.exists()) {
-      await updateDoc(userRef, { walletBalance: newBalance });
-    } else {
-      await setDoc(
-        userRef,
-        { id: studentId, walletBalance: newBalance },
-        { merge: true },
-      );
-    }
-
-    // Log transaction
-    await addDoc(collection(db, "wallet_transactions"), {
-      studentId,
-      amount,
-      type: "credit",
-      description: `شحن رصيد بكود: ${cleanCode}`,
-      balanceBefore: currentBalance,
-      balanceAfter: newBalance,
-      createdAt: new Date().toISOString(),
-    });
-
-    return { ok: true, amount, newBalance };
+    await auth.authStateReady();
+    if (!auth.currentUser || auth.currentUser.uid !== studentId)
+      return {ok: false, error: "سجّل الدخول بحسابك أولاً"};
+    const {redeemChargeCode} = await import("@/app/actions/redeem-charge-code");
+    return await redeemChargeCode(codeStr, await auth.currentUser.getIdToken());
   } catch (err: any) {
     console.error("Error redeeming code:", err);
-    return { ok: false, error: err.message || "حدث خطأ أثناء شحن الكود" };
+    return {ok: false, error: err.message || "حدث خطأ أثناء شحن الكود"};
   }
 }
 

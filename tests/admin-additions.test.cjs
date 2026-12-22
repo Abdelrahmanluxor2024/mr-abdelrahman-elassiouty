@@ -16,6 +16,9 @@ function load(path, mocks = {}) {
     {
       exports,
       require: (id) => {
+        if (id === "@/lib/firebase/admin-firestore-adapter") return mocks["firebase/firestore"];
+        if (id === "@/lib/firebase/admin-sdk") return {adminAuth: () => ({verifyIdToken: async () => ({uid: "admin"})}), adminDb: () => ({})};
+        if (id === "@/lib/firebase/admin-course-access") return {hasAdminCourseAccess: async (...args) => mocks["@/lib/firebase/course-payment"]?.hasCourseAccess?.(...args) ?? true};
         if (id in mocks) return mocks[id];
         throw Error(id);
       },

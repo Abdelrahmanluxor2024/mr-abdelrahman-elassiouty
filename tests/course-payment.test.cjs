@@ -131,17 +131,36 @@ test('oversized catalog refuses reset without any partial deletion or download',
   await assert.rejects(s.demo.replaceCatalogWithPaidDemo(), /حد الاستبدال الآمن/);
   assert.ok(s.data.has('courses/course')); assert.equal(s.writes(), 0); assert.equal(s.downloads(), 0);
 });
-test('server purchase requires token and derives buyer identity from verified auth', async () => {
-  let buyer;
+test('server purchase requires a verified token and charges only its authenticated owner', async () => {
+  const rows = new Map([
+    ['courses/course', {isPublished: true, price: 200}],
+    ['users/actual-buyer', {walletBalance: 300}],
+  ]);
+  const writes = [];
+  const ref = path => ({path, get: async () => ({exists: rows.has(path), data: () => rows.get(path)}), id: path.split('/').pop()});
+  const db = {
+    collection: name => ({doc: id => ref(`${name}/${id}`)}),
+    runTransaction: async callback => callback({
+      get: async r => r.get(),
+      update: (r, data) => writes.push(['update', r.path, data]),
+      set: (r, data) => writes.push(['set', r.path, data]),
+    }),
+  };
   const action = load('src/app/actions/course-purchase.ts', {
-    'firebase/app': {initializeServerApp: (_, options) => {assert.equal(options.authIdToken, 'verified-token'); return {}; }},
-    'firebase/auth': {getAuth: () => ({authStateReady: async () => {}, currentUser: {uid: 'actual-buyer'}})},
-    'firebase/firestore': {getFirestore: () => ({})},
-    'next/headers': {headers: () => ({})},
-    '@/lib/firebase/config': {firebaseConfig: {}},
-    '@/lib/firebase/course-payment': {purchaseInTransaction: async (_, uid, courseId) => {buyer = uid; assert.equal(courseId, 'course'); return {alreadyEnrolled: false, charged: 200};}}
+    '@/lib/firebase/admin-sdk': {
+      adminAuth: () => ({verifyIdToken: async token => {assert.equal(token, 'verified-token'); return {uid: 'actual-buyer'};}}),
+      adminDb: () => db,
+    },
+    '@/lib/firebase/course-payment': {
+      coursePrice: data => data.price,
+      purchaseId: (uid, courseId) => `${uid}_${courseId}`,
+      hasPaidReceipt: () => false,
+    },
   });
   assert.equal((await action.buyCourse('course')).ok, false);
-  assert.equal((await action.buyCourse('course', 'verified-token')).ok, true);
-  assert.equal(buyer, 'actual-buyer');
+  const result = await action.buyCourse('course', 'verified-token');
+  assert.equal(result.ok, true);
+  assert.equal(result.charged, 200);
+  assert.ok(writes.some(([kind, path]) => kind === 'update' && path === 'users/actual-buyer'));
+  assert.ok(writes.every(([, path]) => !path.includes('undefined')));
 });

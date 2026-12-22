@@ -7,7 +7,7 @@ import {
   where,
   query,
   runTransaction,
-} from "firebase/firestore";
+} from "@/lib/firebase/admin-firestore-adapter";
 import { adminDatabase } from "@/lib/firebase/admin-database";
 import {
   ARABIC_COURSE_ID,

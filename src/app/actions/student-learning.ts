@@ -7,13 +7,13 @@ import {
   query,
   where,
   runTransaction,
-} from "firebase/firestore";
+} from "@/lib/firebase/admin-firestore-adapter";
 import {
   validateForumImage,
   type ImageAttachment,
 } from "@/lib/image-attachments";
 import { studentDatabase } from "@/lib/firebase/student-database";
-import { hasCourseAccess } from "@/lib/firebase/course-payment";
+import { hasAdminCourseAccess } from "@/lib/firebase/admin-course-access";
 export async function myExamHistory(token?: string) {
   const { db, uid } = await studentDatabase(token);
   const attempts = await getDocs(
@@ -47,7 +47,7 @@ export async function myForumCourses(token?: string) {
   const courses = await getDocs(collection(db, "courses"));
   const allowed = await Promise.all(
     courses.docs.map(async (c) =>
-      profile.data()?.role === "admin" || (await hasCourseAccess(db, uid, c.id))
+      profile.data()?.role === "admin" || (await hasAdminCourseAccess(uid, c.id))
         ? { id: c.id, title: String(c.data().title) }
         : null,
     ),
@@ -60,7 +60,7 @@ async function forumAccess(courseId: string, token?: string) {
   const profile = await getDoc(doc(context.db, "users", context.uid));
   if (
     profile.data()?.role !== "admin" &&
-    !(await hasCourseAccess(context.db, context.uid, courseId))
+    !(await hasAdminCourseAccess(context.uid, courseId))
   )
     throw new Error("منتدى الكورس متاح للمشتركين فقط");
   return { ...context, profile: profile.data() };
