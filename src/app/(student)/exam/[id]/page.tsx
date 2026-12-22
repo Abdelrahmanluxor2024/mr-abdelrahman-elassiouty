@@ -637,6 +637,8 @@ export default function ExamRunnerPage() {
                   id={`essay-${q.id}`}
                   value={answers[q.id] ?? ""}
                   onChange={(e) => handleAnswerChange(q.id, e.target.value)}
+                  onPaste={(e) => e.preventDefault()}
+                  onDrop={(e) => e.preventDefault()}
                   placeholder="اكتب إجابتك هنا بأسلوبك، مع توضيح الأفكار والأمثلة…"
                   dir="auto"
                   className="min-h-[240px] text-base leading-8 text-right font-sans bg-white dark:bg-slate-900 text-ink dark:text-white"

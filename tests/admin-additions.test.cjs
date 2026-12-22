@@ -410,7 +410,12 @@ test('image validation checks real signatures, content type and size; SVG reject
  await assert.rejects(validateImageFile(file('image/svg+xml',[60,115,118,103])));
  await assert.rejects(validateImageFile(file('image/jpeg',[255,216,255],MAX_IMAGE_BYTES+1)));
 });
-test('YouTube shielding and custom quality button are removed',()=>{
+test('YouTube uses a chrome-free embedded player with custom lesson controls and best-effort quality menu',()=>{
  const source=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
- assert.ok(!source.includes('data-youtube-shield'));assert.ok(!source.includes('youtubeSettingsOpen'));assert.ok(!source.includes('إعدادات الجودة والتحكم'));assert.ok(source.includes('allowFullScreen'));
+ const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
+ assert.ok(source.includes('controls: 0'));
+ assert.ok(source.includes('setPlaybackQuality'));
+ assert.ok(source.includes('إعدادات الجودة'));
+ assert.ok(source.includes('seekTo'));
+ assert.ok(urls.includes('controls=0&enablejsapi=1'));
 });

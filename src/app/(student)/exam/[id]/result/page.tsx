@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useParams } from "next/navigation";
 import {
@@ -9,6 +10,9 @@ import {
 } from "@/lib/queries/useExams";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { auth } from "@/lib/firebase/config";
+import { REVIEW_4X1_EXAM_ID } from "@/lib/review-4x1-ids";
+import { getReview4x1Solutions } from "@/app/actions/review-4x1-solutions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Clock, CheckCircle2, BookOpen, RefreshCw } from "lucide-react";
 import {
@@ -32,19 +36,36 @@ export default function ExamResultPage() {
       attempt?.status === "pending",
     );
   const answers = answersQuery.data || [];
+  const [reviewKeys, setReviewKeys] = useState<Record<string, { correctAnswer: string; explanation: string }>>({});
+  const [reviewKeysReady, setReviewKeysReady] = useState(examId !== REVIEW_4X1_EXAM_ID || !attempt || attempt.status === "in_progress");
+  useEffect(() => {
+    let active = true;
+    if (examId !== REVIEW_4X1_EXAM_ID || !attempt || attempt.status === "in_progress") return;
+    setReviewKeysReady(false);
+    void (async () => {
+      await auth.authStateReady();
+      const token = await auth.currentUser?.getIdToken();
+      const result = await getReview4x1Solutions(attempt.id, token);
+      if (active && result.ok) setReviewKeys(result.solutions);
+      if (active) setReviewKeysReady(true);
+    })();
+    return () => { active = false; };
+  }, [examId, attempt?.id, attempt?.status]);
   const questions = (questionsQuery.data || []).map((q) => {
     const answer = answers.find((a) => a.question_id === q.id);
     return {
       ...q,
       marks: answer?.max_marks ?? q.marks,
-      explanation: answer?.explanation || q.explanation,
+      correct_answer: q.correct_answer || reviewKeys[q.id]?.correctAnswer || "",
+      explanation: answer?.explanation || reviewKeys[q.id]?.explanation || q.explanation,
     };
   });
   if (
     examQuery.isLoading ||
     attemptQuery.isLoading ||
     questionsQuery.isLoading ||
-    (attempt && answersQuery.isLoading)
+    (attempt && answersQuery.isLoading) ||
+    (examId === REVIEW_4X1_EXAM_ID && attempt && attempt.status !== "in_progress" && !reviewKeysReady)
   )
     return <Skeleton className="mx-auto h-96 max-w-4xl rounded-3xl" />;
   const refresh = () => {
@@ -229,7 +250,7 @@ export default function ExamResultPage() {
                     </p>
                   )}
                 </div>
-                {q.explanation && (choice || !awaiting) && (
+                {q.explanation && (
                   <p className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm leading-8 text-blue-900 dark:border-blue-700 dark:bg-blue-500/10 dark:text-blue-200">
                     <strong>الشرح: </strong>
                     {q.explanation}

@@ -10,9 +10,30 @@ function load(path, mocks = {}) {
   return exports;
 }
 const {getVideoSource} = load('src/lib/video-url.ts');
+const reviewContent = load('src/lib/review-4x1-content.ts');
 for (const src of ['https://www.youtube.com/watch?v=zOjov-2OZ0E', 'https://youtu.be/zOjov-2OZ0E?t=2', 'https://youtube.com/shorts/zOjov-2OZ0E', 'https://youtube.com/embed/zOjov-2OZ0E']) {
-  test(`YouTube: ${src}`, () => assert.equal(getVideoSource(src).src, 'https://www.youtube-nocookie.com/embed/zOjov-2OZ0E'));
+  test(`YouTube: ${src}`, () => {
+    const result = getVideoSource(src);
+    assert.equal(result.src, 'https://www.youtube-nocookie.com/embed/zOjov-2OZ0E?controls=0&enablejsapi=1&rel=0&playsinline=1&fs=0&disablekb=1&modestbranding=1&iv_load_policy=3');
+    assert.equal(result.embed, true);
+  });
 }
+test('4X1 review content has eight MCQ, two essays, answer explanations and 12 weighted marks', () => {
+  const qs = reviewContent.review4x1Questions;
+  assert.equal(qs.length, 10);
+  assert.equal(qs.filter(q => q.questionType === 'mcq').length, 8);
+  assert.equal(qs.filter(q => q.questionType === 'essay').length, 2);
+  assert.equal(qs.reduce((sum, q) => sum + q.marks, 0), 12);
+  assert.ok(qs.every(q => q.explanation && q.questionText));
+  assert.equal(qs[0].correctAnswer, 'c');
+});
+test('review answer keys are removed from student-readable questions and revealed only after submission', () => {
+  const seed = fs.readFileSync('src/app/actions/create-review-4x1-course.ts', 'utf8');
+  const reveal = fs.readFileSync('src/app/actions/review-4x1-solutions.ts', 'utf8');
+  assert.match(seed, /exam_solutions/);
+  assert.ok(reveal.includes('status === "in_progress"'));
+  assert.match(reveal, /studentId !== uid/);
+});
 test('HTML5 video remains non-iframe', () => assert.equal(getVideoSource('https://example.com/lesson.mp4?token=abc').embed, false));
 test('unsafe/invalid URLs rejected', () => {for (const src of ['javascript:alert(1)', 'http://youtube.com/watch?v=zOjov-2OZ0E', 'invalid', 'https://youtube.com/watch?v=bad']) assert.equal(getVideoSource(src).src, '');});
 function database() {
