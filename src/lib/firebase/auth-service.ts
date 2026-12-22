@@ -1,20 +1,12 @@
 import {
-  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   onAuthStateChanged,
   type User
 } from 'firebase/auth';
-import {
-  doc,
-  setDoc,
-  getDoc,
-  collection,
-  query,
-  where,
-  getDocs
-} from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './config';
+import { createFirebaseStudentProfile } from '@/app/actions/firebase-register';
 
 // Convert phone to email format for Firebase Auth
 export function phoneToFirebaseEmail(phone: string): string {
@@ -33,41 +25,22 @@ export async function registerWithPhone(data: {
   school?: string;
   grade: string;
 }): Promise<{ ok: true; uid: string; role: string } | { ok: false; error: string }> {
-  const email = phoneToFirebaseEmail(data.phone);
+  const phone = data.phone.trim();
+  const email = phoneToFirebaseEmail(phone);
 
   try {
-    // Check if phone already exists in Firestore
-    const usersRef = collection(db, 'users');
-    const q = query(usersRef, where('phone', '==', data.phone));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      return { ok: false, error: 'رقم الهاتف مسجل بالفعل، يرجى تسجيل الدخول' };
+    // Profile creation must use Admin SDK: public client writes to users are
+    // intentionally blocked by Firestore rules. Sign in in-browser afterward
+    // so Firebase Auth state is established normally for this device.
+    const created = await createFirebaseStudentProfile({ ...data, phone, email });
+    if (!created.ok) return created;
+    try {
+      await signInWithEmailAndPassword(auth, email, data.password);
+    } catch (signInError) {
+      console.error('Signup succeeded but client sign-in failed:', signInError);
+      return { ok: false, error: 'تم إنشاء الحساب، لكن تعذر تسجيل الدخول تلقائياً. سجّل الدخول من صفحة الدخول.' };
     }
-
-    // Create Firebase Auth user
-    const cred = await createUserWithEmailAndPassword(auth, email, data.password);
-    const uid = cred.user.uid;
-
-    const isAdmin = data.phone.trim() === '01064106070';
-    const role = isAdmin ? 'admin' : 'student';
-
-    // Save user profile to Firestore
-    await setDoc(doc(db, 'users', uid), {
-      uid,
-      fullName: data.fullName,
-      phone: data.phone,
-      parentPhone: data.parentPhone || '',
-      gender: data.gender,
-      governorate: data.governorate,
-      school: data.school || '',
-      grade: data.grade,
-      role,
-      walletBalance: 0,
-      avatarUrl: '',
-      createdAt: new Date().toISOString()
-    });
-
-    return { ok: true, uid, role };
+    return created;
   } catch (err: any) {
     console.error('Register error:', err);
     if (err.code === 'auth/email-already-in-use') {
