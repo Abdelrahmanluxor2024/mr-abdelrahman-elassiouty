@@ -1,0 +1,160 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    function coursePath(courseId) {
+      return /databases/$(database)/documents/courses/$(courseId);
+    }
+
+    function courseIsPublished(courseId) {
+      return exists(coursePath(courseId))
+        && (get(coursePath(courseId)).data.get('is_published', false) == true
+          || get(coursePath(courseId)).data.get('isPublished', false) == true);
+    }
+
+    function courseIsFree(courseId) {
+      return exists(coursePath(courseId))
+        && get(coursePath(courseId)).data.get('price', -1) == 0
+        && (get(coursePath(courseId)).data.get('is_free', false) == true
+          || get(coursePath(courseId)).data.get('isFree', false) == true);
+    }
+
+    function hasPaidEnrollment(courseId) {
+      let enrollmentPath = /databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId);
+      let receiptPath = /databases/$(database)/documents/wallet_transactions/$(request.auth.uid + '_' + courseId);
+      return exists(enrollmentPath)
+        && exists(receiptPath)
+        && get(enrollmentPath).data.studentId == request.auth.uid
+        && get(enrollmentPath).data.courseId == courseId
+        && get(enrollmentPath).data.paymentStatus == 'completed'
+        && get(enrollmentPath).data.transactionId == request.auth.uid + '_' + courseId
+        && get(receiptPath).data.studentId == request.auth.uid
+        && get(receiptPath).data.courseId == courseId
+        && get(receiptPath).data.status == 'completed'
+        && get(receiptPath).data.type == 'debit'
+        && get(receiptPath).data.amount is number
+        && get(enrollmentPath).data.paidAmount == get(receiptPath).data.amount
+        && get(receiptPath).data.balanceBefore is number
+        && get(receiptPath).data.balanceAfter is number
+        && get(receiptPath).data.balanceBefore - get(receiptPath).data.balanceAfter == get(receiptPath).data.amount
+        && get(receiptPath).data.balanceAfter >= 0;
+    }
+
+    function canAccessCourse(courseId) {
+      return isAdmin()
+        || (signedIn() && courseIsPublished(courseId)
+          && (courseIsFree(courseId) || hasPaidEnrollment(courseId)));
+    }
+
+    function courseIdForExam(examId) {
+      let examPath = /databases/$(database)/documents/exams/$(examId);
+      let exam = get(examPath).data;
+      return exam.get('courseId', '') != ''
+        ? exam.courseId
+        : get(/databases/$(database)/documents/lessons/$(exam.lessonId)).data.courseId;
+    }
+
+    // Signed-in users can see the catalogue; all changes remain admin-only.
+    match /courses/{courseId} {
+      allow read: if signedIn() || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      // Students can change only their own avatar; signup/profile creation is
+      // performed server-side with Firebase Admin SDK.
+      allow update: if isAdmin()
+        || (isOwner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['avatarUrl', 'avatar_url']));
+      allow create, delete: if isAdmin();
+    }
+
+    match /enrollments/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /wallet_transactions/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /lessons/{lessonId} {
+      allow read: if isAdmin() || (resource.data.courseId is string && canAccessCourse(resource.data.courseId));
+      allow write: if isAdmin();
+    }
+
+    match /exams/{examId} {
+      allow read: if isAdmin() || canAccessCourse(courseIdForExam(examId));
+      allow write: if isAdmin();
+    }
+
+    match /questions/{questionId} {
+      allow read: if isAdmin() || (resource.data.examId is string && canAccessCourse(courseIdForExam(resource.data.examId)));
+      allow write: if isAdmin();
+    }
+
+    match /lesson_progress/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      // Completion writes are verified and committed by a server action.
+      allow write: if isAdmin();
+    }
+
+    match /exam_attempts/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /student_answers/{id} {
+      allow read: if isAdmin()
+        || (signedIn()
+          && exists(/databases/$(database)/documents/exam_attempts/$(resource.data.attempt_id))
+          && get(/databases/$(database)/documents/exam_attempts/$(resource.data.attempt_id)).data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /exam_attempt_grants/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.get('isActive', true) == true);
+      allow write: if isAdmin();
+    }
+
+    match /community_posts/{id} {
+      allow read: if signedIn() || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /course_forum_posts/{id} {
+      allow read: if isAdmin() || (resource.data.courseId is string && canAccessCourse(resource.data.courseId));
+      allow write: if isAdmin();
+    }
+
+    // Admin-managed and legacy collections stay private to admins.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

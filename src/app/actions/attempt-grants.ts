@@ -7,9 +7,9 @@ import {
   query,
   where,
   runTransaction,
-} from "firebase/firestore";
+} from "@/lib/firebase/admin-firestore-adapter";
 import { adminDatabase } from "@/lib/firebase/admin-database";
-import { hasCourseAccess } from "@/lib/firebase/course-payment";
+import { hasAdminCourseAccess } from "@/lib/firebase/admin-course-access";
 import { normalizeStudentPhone, studentPhoneMatches } from "@/lib/phone";
 export async function manageLessonAttempts(input: {
   phone: string;
@@ -44,7 +44,7 @@ export async function manageLessonAttempts(input: {
       throw new Error("أعد التحقق من حساب الطالب قبل التأكيد");
     if (!lesson.exists() || lesson.data().isPublished === false)
       throw new Error("الدرس غير متاح");
-    if (!(await hasCourseAccess(db, studentId, lesson.data().courseId)))
+    if (!(await hasAdminCourseAccess(studentId, lesson.data().courseId)))
       throw new Error(
         "الطالب ليس لديه وصول صالح للكورس؛ المحاولة لا تمنح اشتراكاً",
       );

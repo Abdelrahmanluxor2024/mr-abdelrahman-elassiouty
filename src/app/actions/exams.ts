@@ -1,34 +1,17 @@
 "use server";
 
-import { initializeServerApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
 import {
-  getFirestore,
-  doc,
-  getDoc,
-  getDocs,
-  collection,
-  query,
-  where,
-  runTransaction,
-} from "firebase/firestore";
-import { headers } from "next/headers";
-import { hasCourseAccess } from "@/lib/firebase/course-payment";
+  doc, getDoc, getDocs, collection, query, where, runTransaction,
+} from "@/lib/firebase/admin-firestore-adapter";
+import { adminAuth, adminDb } from "@/lib/firebase/admin-sdk";
+import { hasAdminCourseAccess } from "@/lib/firebase/admin-course-access";
 import { examPolicy, questionMarks } from "@/lib/exam-policy";
-import { firebaseConfig } from "@/lib/firebase/config";
 
-// Authenticate the Firestore request with the student's real Firebase ID token.
-// No service key, client-supplied UID, shared student ID, or cookie-role trust.
+// Verify the real Firebase ID token before using privileged server-side reads/writes.
 async function studentDatabase(idToken?: string) {
   if (!idToken) throw new Error("سجّل الدخول أولاً لبدء الامتحان");
-  const app = initializeServerApp(firebaseConfig, {
-    authIdToken: idToken,
-    releaseOnDeref: headers(),
-  });
-  const auth = getAuth(app);
-  await auth.authStateReady();
-  if (!auth.currentUser) throw new Error("انتهت الجلسة. سجّل الدخول مرة أخرى");
-  return { db: getFirestore(app), uid: auth.currentUser.uid };
+  const decoded = await adminAuth().verifyIdToken(idToken);
+  return { db: adminDb(), uid: decoded.uid };
 }
 
 type StartResult =
@@ -52,7 +35,7 @@ export async function startExam(
       return { ok: false, error: "الامتحان غير متاح حالياً" };
     const data = exam.data();
     if (data.courseId) {
-      if (!(await hasCourseAccess(db, uid, data.courseId)))
+      if (!(await hasAdminCourseAccess(uid, data.courseId)))
         return { ok: false, error: "اشترك في الكورس وأكمل الدفع أولاً" };
     }
     // Historical attempts count toward configured limits; active attempts resume unchanged.
@@ -278,7 +261,7 @@ type DraftInput = {
 // Freeze the first submission snapshot BEFORE grading. A failed grading request
 // can be retried, but neither a violation nor a late request can change answers.
 async function checkpoint(
-  db: ReturnType<typeof getFirestore>,
+  db: ReturnType<typeof adminDb>,
   uid: string,
   input: DraftInput,
 ) {

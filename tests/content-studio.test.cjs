@@ -14,6 +14,9 @@ function load(path, mocks = {}) {
   vm.runInNewContext(js, {
     exports,
     require: (id) => {
+      if (id === "@/lib/firebase/admin-firestore-adapter") return mocks["firebase/firestore"];
+      if (id === "@/lib/firebase/admin-sdk") return {adminAuth: () => ({verifyIdToken: async () => ({uid: "student"})}), adminDb: () => ({})};
+      if (id === "@/lib/firebase/admin-course-access") return {hasAdminCourseAccess: async (...args) => mocks["@/lib/firebase/course-payment"]?.hasCourseAccess?.(...args) ?? true};
       if(id === "../upload-step") return load("src/lib/upload-step.ts",mocks);
       if (id in mocks) return mocks[id];
       if (id === "./learning-content")
