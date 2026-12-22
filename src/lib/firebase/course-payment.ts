@@ -28,10 +28,19 @@ export async function hasCourseAccess(database: Firestore, uid: string, courseId
   if (price === 0) return true;
   if (!uid || uid === 'current-student') return false;
   const id = purchaseId(uid, courseId);
-  const [enrollment, receipt] = await Promise.all([
-    getDoc(doc(database, 'enrollments', id)), getDoc(doc(database, 'wallet_transactions', id))
-  ]);
-  return enrollment.exists() && receipt.exists() && enrollment.data().transactionId === id && hasPaidReceipt(enrollment.data(), receipt.data(), uid, courseId);
+  try {
+    const [enrollment, receipt] = await Promise.all([
+      getDoc(doc(database, 'enrollments', id)), getDoc(doc(database, 'wallet_transactions', id))
+    ]);
+    return enrollment.exists() && receipt.exists() && enrollment.data().transactionId === id && hasPaidReceipt(enrollment.data(), receipt.data(), uid, courseId);
+  } catch (error) {
+    // Firestore rules scope these ledgers by studentId. A missing document
+    // can therefore reject a client get instead of returning exists=false.
+    // Treat that specific case as "not enrolled" so unrelated paid courses
+    // don't break dashboard loading; preserve genuine network/auth failures.
+    if ((error as { code?: string })?.code === 'permission-denied') return false;
+    throw error;
+  }
 }
 
 /** All reads precede all writes. Firestore retries concurrent purchases safely. */

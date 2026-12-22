@@ -8,6 +8,7 @@ import {
 } from "@/lib/firebase/image-upload";
 import { upgradeCourseLearning } from "@/app/actions/upgrade-course-learning";
 import { addFourthLesson } from "@/app/actions/add-fourth-lesson";
+import { createReview4x1Course } from "@/app/actions/create-review-4x1-course";
 import { auth } from "@/lib/firebase/config";
 import { ARABIC_COURSE_ID } from "@/lib/arabic-fourth-lesson";
 import { onAuthStateChanged } from "firebase/auth";
@@ -115,12 +116,15 @@ export default function CourseStudio() {
                 );
             }
           }
+          const reviewCourse = await createReview4x1Course(await user.getIdToken());
+          if (!reviewCourse.ok) throw new Error(reviewCourse.message);
+          if (active && reviewCourse.changed) toast.success(reviewCourse.message);
         } catch (e) {
           if (active)
             toast.error(
               e instanceof Error
-                ? `تعذر ربط الدرس الرابع: ${e.message}`
-                : "تعذر ربط الدرس الرابع",
+                ? `تعذر تهيئة محتوى الكورس: ${e.message}`
+                : "تعذر تهيئة محتوى الكورس",
             );
         }
       }

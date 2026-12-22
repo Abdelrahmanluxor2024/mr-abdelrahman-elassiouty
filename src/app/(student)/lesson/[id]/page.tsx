@@ -12,6 +12,7 @@ import {
 } from "@/lib/firebase/services";
 import { lessonVideos, lessonFiles } from "@/lib/learning-content";
 import { completeLesson } from "@/app/actions/learning";
+import { REVIEW_4X1_EXAM_ID, REVIEW_4X1_LESSON_2_ID } from "@/lib/review-4x1-ids";
 import { useCurrentStudent } from "@/lib/firebase/use-student-auth";
 import type { FirebaseLesson, FirebaseExam } from "@/lib/firebase/types";
 import { SecureVideoPlayer } from "@/components/course/secure-video-player";
@@ -35,6 +36,7 @@ export default function LessonPage() {
   const [exams, setExams] = useState<FirebaseExam[]>([]);
   const [passed, setPassed] = useState<Set<string>>(new Set());
   const [courseId, setCourseId] = useState("");
+  const [courseGateLock, setCourseGateLock] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [active, setActive] = useState("");
@@ -48,6 +50,7 @@ export default function LessonPage() {
       setLesson(null);
       setError("");
       setCompleted(false);
+      setCourseGateLock(false);
       setProgressError("");
       try {
         const l = await getLessonById(id);
@@ -57,6 +60,10 @@ export default function LessonPage() {
         const list = await getExamsByLesson(id),
           p = await getStudentPassedExams(student.id);
         if (cancelled) return;
+        if (id === REVIEW_4X1_LESSON_2_ID && !p.has(REVIEW_4X1_EXAM_ID)) {
+          setCourseGateLock(true);
+          return;
+        }
         setLesson(l);
         setExams(list);
         setPassed(p);
@@ -100,9 +107,11 @@ export default function LessonPage() {
       <div className="py-16 text-center space-y-4">
         <Lock className="mx-auto h-10 w-10 text-amber-500" />
         <h1 className="text-xl font-black">
-          {courseId
-            ? "اشترك في الكورس لفتح هذا الدرس"
-            : "الدرس غير موجود أو مخفي"}
+          {courseGateLock
+            ? "المحاضرة الثانية والـPDF هيفتحوا بعد اجتياز امتحان المحاضرة الأولى بأكثر من نصف الدرجة."
+            : courseId
+              ? "اشترك في الكورس لفتح هذا الدرس"
+              : "الدرس غير موجود أو مخفي"}
         </h1>
         <Link
           href={courseId ? `/course/${courseId}` : "/courses"}
