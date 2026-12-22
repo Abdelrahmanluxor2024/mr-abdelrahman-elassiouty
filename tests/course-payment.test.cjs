@@ -46,6 +46,30 @@ test('positive price overrides BOTH stale free flags', async () => {
   assert.equal(s.data.get('users/student').walletBalance, 50);
   assert.equal(await s.payment.hasCourseAccess({}, 'student', 'course'), true);
 });
+test('a permission-denied read for a missing owned ledger is treated as not-enrolled, not a dashboard failure', async () => {
+  const error = Object.assign(new Error('denied'), {code: 'permission-denied'});
+  const firestore = {
+    doc: (_db, collection, id) => ({collection, id}),
+    getDoc: async ref => {
+      if (ref.collection === 'courses') return {exists: () => true, data: () => ({price: 150, is_published: true})};
+      throw error;
+    },
+  };
+  const payment = load('src/lib/firebase/course-payment.ts', {'firebase/firestore': firestore});
+  assert.equal(await payment.hasCourseAccess({}, 'student', 'course'), false);
+});
+test('a network failure while checking enrollment still surfaces instead of masking dashboard errors', async () => {
+  const error = Object.assign(new Error('offline'), {code: 'unavailable'});
+  const firestore = {
+    doc: (_db, collection, id) => ({collection, id}),
+    getDoc: async ref => {
+      if (ref.collection === 'courses') return {exists: () => true, data: () => ({price: 150, is_published: true})};
+      throw error;
+    },
+  };
+  const payment = load('src/lib/firebase/course-payment.ts', {'firebase/firestore': firestore});
+  await assert.rejects(payment.hasCourseAccess({}, 'student', 'course'), /offline/);
+});
 test('insufficient balance never creates enrollment or receipt', async () => {
   const s = database({balance: 199});
   await assert.rejects(s.payment.purchaseInTransaction({}, 'student', 'course'), /اشحن/);
