@@ -9,8 +9,9 @@ import { CheckCircle2, FlaskConical, Gauge, MonitorPlay, Settings2 } from "lucid
  *     REAL quality switching — Auto (adaptive) plus every rendition in the
  *     manifest, plus playback speed, volume, seeking, PiP and
  *     fullscreen. hls.js is loaded lazily only for this .m3u8 source.
- *  2. YouTube (Blender official Big Buck Bunny): official IFrame API with
- *     quality levels reported by the API and applied via setPlaybackQuality.
+ *  2. YouTube (Blender official Big Buck Bunny): official IFrame API; quality
+ *     is changed through YouTube's native settings gear (the API's quality
+ *     functions have been no-ops since Oct 2019).
  *
  * This page is public (see middleware PUBLIC_PATHS) and uses only
  * legitimate, openly hosted test videos.
@@ -59,8 +60,8 @@ export default function VideoPlayerDemoPage() {
         />
         <p className="leading-7 text-slate-600 dark:text-slate-300">
           فيديوهات YouTube تعمل داخل المنصة عبر واجهة IFrame الرسمية: شريط المنصة الأزرق أسفله متزامن مع التشغيل
-          (تشغيل، تقدم، صوت، سرعة)، والجودة من قائمة الإعدادات تعرض المستويات المتاحة فعليًا من YouTube وتُطبَّق
-          عبر واجهة الـ API الرسمية.
+          (تشغيل، تقدم، صوت، سرعة)، والجودة من زر الإعدادات (⚙) أسفل الفيديو — دي الطريقة الوحيدة الشغالة
+          لأن YouTube شال التحكم في الجودة من الـ API.
         </p>
       </section>
 
@@ -73,10 +74,10 @@ export default function VideoPlayerDemoPage() {
         <CardContent className="space-y-2 text-sm leading-7 text-slate-600 dark:text-slate-300">
           <p>
             لا يعرض المشغل خيارات جودة غير موجودة فعليًا في المصدر: البث HLS يعرض جودات المانيفست فقط، والملفات
-            المفردة تظهر تنبيهًا بأن الجودة ثابتة، وYouTube يعرض المستويات التي تُبلغ عنها واجهته الرسمية.
+            المفردة تظهر تنبيهًا بأن الجودة ثابتة، وYouTube يغيّر الجودة من زر الإعدادات (⚙) أسفل الفيديو.
           </p>
           <p>
-            يُحفظ اختيار الجودة والسرعة في المتصفح ويُطبَّق تلقائيًا على الفيديوهات التالية عند توفره.
+            يُحفظ اختيار السرعة في المتصفح ويُطبَّق تلقائيًا على الفيديوهات التالية عند توفره.
           </p>
         </CardContent>
       </Card>

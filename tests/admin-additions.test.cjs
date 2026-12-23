@@ -422,36 +422,32 @@ test('lesson playback progress resumes locally and next-lesson navigation stays 
  assert.ok(lesson.includes('getLessonsByCourse(l.courseId)'));
  assert.ok(!player.includes('window.location.href'));
 });
-test('YouTube uses official API quality levels alongside blue custom lesson controls',()=>{
+test('YouTube keeps native controls for real quality (API quality functions are no-ops since 2019)',()=>{
  const source=fs.readFileSync('src/components/course/blue-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
- assert.ok(source.includes('controls: 0'));
- assert.ok(!source.includes('controls: 1'));
+ assert.ok(source.includes('controls: 1'));
+ assert.ok(!source.includes('controls: 0'));
+ assert.ok(!source.includes('player.setPlaybackQuality'));
+ assert.ok(!source.includes('event.target.setPlaybackQuality'));
+ assert.ok(!source.includes('getAvailableQualityLevels'));
  assert.ok(source.includes('getAvailablePlaybackRates'));
  assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
  assert.ok(source.includes('مستوى الصوت'));
- assert.ok(source.includes('getAvailableQualityLevels'));
- assert.ok(source.includes('setPlaybackQuality'));
- assert.ok(source.includes('getPlaybackQuality'));
- // Transparent top/bottom shields block YouTube title/end-screen clicks.
+ // Shields block the title overlay and the area above the native bar, leaving the gear reachable.
  assert.ok(source.includes('h-[18%]'));
- assert.ok(source.includes('h-[30%]'));
+ assert.ok(source.includes('bottom-12'));
  assert.ok(source.includes('onContextMenu'));
  // Fullscreen overlays the control bar on the video (full player + timeline).
  assert.ok(source.includes('isFullscreen ? "absolute inset-0'));
  assert.ok(source.includes('isFullscreen\n            ? "absolute inset-x-0 bottom-0 z-20'));
- // Quality calibration popup: short test clip + Done applies to main player.
- assert.ok(source.includes('function QualityCalibrationPopup'));
- assert.ok(source.includes('end: 30'));
- assert.ok(source.includes('معايرة الجودة'));
  assert.ok(source.includes('bg-[#071225]'));
  assert.ok(source.includes('rel: 0'));
  assert.ok(source.includes('iv_load_policy: 3'));
  assert.ok(source.includes('!ready && !error'));
  assert.ok(source.includes('role="alert"'));
  assert.ok(!source.includes('modestbranding'));
- assert.ok(urls.includes('controls=0&enablejsapi=1'));
+ assert.ok(urls.includes('controls=1&enablejsapi=1'));
  assert.ok(urls.includes('rel=0'));
  assert.ok(urls.includes('iv_load_policy=3'));
  assert.ok(!urls.includes('modestbranding'));
