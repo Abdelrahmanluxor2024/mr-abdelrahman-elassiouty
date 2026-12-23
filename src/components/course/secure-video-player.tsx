@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize2, Pause, Play, Volume2, VolumeX, Gauge, Captions } from "lucide-react";
 import { getVideoSource } from "@/lib/video-url";
+import { makeVideoProgress, parseVideoProgress, resumePosition, videoProgressKey } from "@/lib/video-progress";
 import { Button } from "@/components/ui/button";
 
 type YTPlayer = {
@@ -61,11 +62,11 @@ function formatTime(seconds: number) {
   return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
 }
 
-type Props = { src: string; poster?: string; watermarkText: string; embed?: boolean };
+type Props = { src: string; poster?: string; watermarkText: string; lessonId: string; embed?: boolean };
 
 /** Blue lesson player. YouTube's own controls remain enabled so quality,
  * captions and any provider-supported settings stay genuine and accessible. */
-export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
+export function SecureVideoPlayer({ src, poster, watermarkText, lessonId }: Props) {
   const source = getVideoSource(src);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playerShellRef = useRef<HTMLDivElement | null>(null);
@@ -82,7 +83,56 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
   const [rateMenu, setRateMenu] = useState(false);
   const [ready, setReady] = useState(false);
   const [playerError, setPlayerError] = useState("");
+  const [watchedPercent, setWatchedPercent] = useState(0);
+  const [videoCompleted, setVideoCompleted] = useState(false);
+  const lastProgressSaveRef = useRef(0);
   const videoId = source.embed ? new URL(source.src).pathname.split("/").pop() : null;
+  const storageKey = videoProgressKey(lessonId, videoId || source.src);
+
+  const readSavedProgress = useCallback(() => {
+    try { return parseVideoProgress(window.localStorage.getItem(storageKey)); }
+    catch { return null; }
+  }, [storageKey]);
+  const persistProgress = useCallback((position: number, total: number, completed = false) => {
+    const saved = makeVideoProgress(position, total, completed);
+    setWatchedPercent(saved.percent);
+    setVideoCompleted(saved.completed);
+    try { window.localStorage.setItem(storageKey, JSON.stringify(saved)); }
+    catch { /* Playback remains available when browser storage is disabled. */ }
+  }, [storageKey]);
+  const recordProgress = useCallback((position: number, total: number, forceSave = false, completed = false) => {
+    const percent = makeVideoProgress(position, total, completed).percent;
+    setWatchedPercent(percent);
+    if (forceSave || Date.now() - lastProgressSaveRef.current >= 5000) {
+      persistProgress(position, total, completed);
+      lastProgressSaveRef.current = Date.now();
+    }
+  }, [persistProgress]);
+  const persistCurrentPosition = useCallback(() => {
+    const player = youtubePlayerRef.current;
+    const video = videoRef.current;
+    const position = videoId ? player?.getCurrentTime?.() || 0 : video?.currentTime || 0;
+    const total = videoId ? player?.getDuration?.() || duration : video?.duration || duration;
+    if (total > 0) recordProgress(position, total, true, videoCompleted);
+  }, [duration, videoCompleted, videoId, recordProgress]);
+
+  useEffect(() => {
+    const saveOnHide = () => { if (document.visibilityState === "hidden") persistCurrentPosition(); };
+    window.addEventListener("pagehide", persistCurrentPosition);
+    document.addEventListener("visibilitychange", saveOnHide);
+    return () => {
+      persistCurrentPosition();
+      window.removeEventListener("pagehide", persistCurrentPosition);
+      document.removeEventListener("visibilitychange", saveOnHide);
+    };
+  }, [persistCurrentPosition]);
+
+  useEffect(() => {
+    const saved = readSavedProgress();
+    setWatchedPercent(saved?.percent ?? 0);
+    setVideoCompleted(saved?.completed ?? false);
+    setCurrentTime(resumePosition(saved));
+  }, [readSavedProgress]);
 
   useEffect(() => {
     if (!videoId || !youtubeHostRef.current) return;
@@ -100,7 +150,15 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
           onReady: (event: { target: YTPlayer }) => {
             if (!alive) return;
             setReady(true);
-            setDuration(event.target.getDuration() || 0);
+            const total = event.target.getDuration() || 0;
+            const saved = readSavedProgress();
+            const resumeAt = resumePosition(saved);
+            if (resumeAt > 0) event.target.seekTo(resumeAt, true);
+            setCurrentTime(resumeAt);
+            setProgress(total ? (resumeAt / total) * 100 : saved?.percent ?? 0);
+            setWatchedPercent(saved?.percent ?? 0);
+            setVideoCompleted(saved?.completed ?? false);
+            setDuration(total);
             const available = event.target.getAvailablePlaybackRates?.() || [1];
             setRates(available.length ? available : [1]);
           },
@@ -108,7 +166,16 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
             if (!alive) return;
             setPlaying(event.data === 1);
             if (event.data === 1 || event.data === 2 || event.data === 0) setReady(true);
-            setDuration(event.target.getDuration() || 0);
+            const total = event.target.getDuration() || 0;
+            const now = event.target.getCurrentTime() || 0;
+            setDuration(total);
+            if (event.data === 0) {
+              setCurrentTime(total);
+              setProgress(100);
+              recordProgress(total, total, true, true);
+            } else if (event.data === 2) {
+              recordProgress(now, total, true);
+            }
             const available = event.target.getAvailablePlaybackRates?.() || [1];
             setRates(available.length ? available : [1]);
           },
@@ -129,20 +196,23 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
       youtubePlayerRef.current?.destroy();
       youtubePlayerRef.current = null;
     };
-  }, [videoId]);
+  }, [videoId, readSavedProgress, recordProgress]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       const player = youtubePlayerRef.current;
-      if (!player || !ready) return;
-      const now = player.getCurrentTime?.() || 0;
-      const total = player.getDuration?.() || duration;
+      const video = videoRef.current;
+      if (!ready) return;
+      const now = videoId ? player?.getCurrentTime?.() || 0 : video?.currentTime || 0;
+      const total = videoId ? player?.getDuration?.() || duration : video?.duration || duration;
+      const isPlaying = videoId ? player?.getPlayerState?.() === 1 : !!video && !video.paused;
       setCurrentTime(now);
       setDuration(total);
       setProgress(total ? (now / total) * 100 : 0);
+      if (total > 0 && isPlaying) recordProgress(now, total);
     }, 500);
     return () => window.clearInterval(timer);
-  }, [duration, ready]);
+  }, [duration, ready, videoId, recordProgress]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -171,6 +241,8 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
     const next = Math.max(0, Math.min(100, value));
     if (videoId) youtubePlayerRef.current?.seekTo((duration * next) / 100, true);
     else if (videoRef.current?.duration) videoRef.current.currentTime = (videoRef.current.duration * next) / 100;
+    const nextTime = (duration * next) / 100;
+    recordProgress(nextTime, duration, true);
     setProgress(next);
   };
   const toggleMute = () => {
@@ -211,7 +283,7 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
         {videoId ? (
           <div ref={youtubeHostRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0" aria-label="مشغل فيديو YouTube" />
         ) : (
-          <video ref={videoRef} src={source.src} poster={poster} playsInline controls={false} controlsList="nodownload noremoteplayback" disablePictureInPicture onPlay={() => { setPlaying(true); setReady(true); }} onPause={() => setPlaying(false)} onLoadedMetadata={(event) => { setReady(true); setDuration(event.currentTarget.duration || 0); }} onTimeUpdate={(event) => { const v = event.currentTarget; setCurrentTime(v.currentTime); setDuration(v.duration || 0); setProgress(v.duration ? (v.currentTime / v.duration) * 100 : 0); }} onError={() => setPlayerError("تعذر تحميل ملف الفيديو. قد يكون غير متاح أو بصيغة غير مدعومة.")} className="h-full w-full bg-[#030914] object-contain" />
+          <video ref={videoRef} src={source.src} poster={poster} playsInline controls={false} controlsList="nodownload noremoteplayback" disablePictureInPicture onPlay={() => { setPlaying(true); setReady(true); }} onPause={(event) => { const v = event.currentTarget; setPlaying(false); recordProgress(v.currentTime, v.duration || 0, true); }} onLoadedMetadata={(event) => { const v = event.currentTarget; const saved = readSavedProgress(); const resumeAt = resumePosition(saved); setReady(true); setDuration(v.duration || 0); if (resumeAt > 0 && resumeAt < v.duration - 2) v.currentTime = resumeAt; setCurrentTime(resumeAt); setProgress(v.duration ? (resumeAt / v.duration) * 100 : 0); setWatchedPercent(saved?.percent ?? 0); setVideoCompleted(saved?.completed ?? false); }} onTimeUpdate={(event) => { const v = event.currentTarget; setCurrentTime(v.currentTime); setDuration(v.duration || 0); setProgress(v.duration ? (v.currentTime / v.duration) * 100 : 0); recordProgress(v.currentTime, v.duration || 0); }} onEnded={(event) => { const total = event.currentTarget.duration || duration; setPlaying(false); setCurrentTime(total); setProgress(100); recordProgress(total, total, true, true); }} onError={() => setPlayerError("تعذر تحميل ملف الفيديو. قد يكون غير متاح أو بصيغة غير مدعومة.")} className="h-full w-full bg-[#030914] object-contain" />
         )}
         {!videoId && !ready && !playerError && <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-[#061126]/45" aria-live="polite"><span className="flex items-center gap-3 rounded-full border border-blue-300/20 bg-[#071225]/90 px-4 py-2 text-sm text-blue-100 shadow-lg"><span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-300/30 border-t-blue-400" /> جارٍ تحميل الفيديو</span></div>}
         {!videoId && playerError && <div role="alert" className="absolute inset-0 z-30 grid place-items-center bg-[#050b17]/90 p-6 text-center text-sm leading-7 text-white"><span className="max-w-md rounded-2xl border border-blue-300/20 bg-[#0c1a32] px-5 py-4">{playerError}</span></div>}
@@ -229,6 +301,7 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
           <Button aria-label={muted ? "تشغيل الصوت" : "كتم الصوت"} size="icon" variant="ghost" onClick={toggleMute} className="h-9 w-9 shrink-0 rounded-full text-blue-100 hover:bg-blue-400/15 hover:text-white">{muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}</Button>
           <input aria-label="مستوى الصوت" type="range" min="0" max="100" value={muted ? 0 : volume} onChange={(e) => changeVolume(Number(e.target.value))} className="w-14 cursor-pointer accent-blue-400 sm:w-16" />
           <span dir="ltr" className="min-w-[78px] text-[11px] tabular-nums text-blue-100/80">{formatTime(currentTime)} / {formatTime(duration)}</span>
+          <span className="rounded-full border border-blue-300/10 bg-blue-400/5 px-2 py-1 text-[10px] text-blue-100/80" aria-live="polite">{videoCompleted ? "اكتملت المشاهدة ✓" : `المشاهدة ${watchedPercent}%`}</span>
           <span className="min-w-0 flex-1" />
           <div className="relative">
             <Button aria-label="سرعة التشغيل" aria-expanded={rateMenu} size="sm" variant="ghost" onClick={() => setRateMenu((open) => !open)} className="h-9 gap-1 rounded-lg px-2 text-blue-100 hover:bg-blue-400/15"><Gauge className="h-4 w-4" /><span>{rate}x</span></Button>
