@@ -10,11 +10,25 @@ function load(path, mocks = {}) {
   return exports;
 }
 const {getVideoSource} = load('src/lib/video-url.ts');
+const videoProgress = load('src/lib/video-progress.ts');
 const reviewContent = load('src/lib/review-4x1-content.ts');
+test('video progress saves per lesson and media and resumes only unfinished watch positions', () => {
+  const key = videoProgress.videoProgressKey('lesson-a', 'video-a');
+  assert.equal(key, 'lesson-video-progress:lesson-a:video-a');
+  assert.notEqual(key, videoProgress.videoProgressKey('lesson-a', 'video-b'));
+  const saved = videoProgress.makeVideoProgress(45, 120);
+  assert.equal(saved.percent, 37);
+  assert.equal(videoProgress.resumePosition(saved), 45);
+  const completed = videoProgress.makeVideoProgress(120, 120, true);
+  assert.equal(completed.percent, 100);
+  assert.equal(videoProgress.resumePosition(completed), 0);
+  assert.equal(videoProgress.parseVideoProgress('{bad'), null);
+  assert.equal(videoProgress.parseVideoProgress(JSON.stringify({position: -1, duration: 20})), null);
+});
 for (const src of ['https://www.youtube.com/watch?v=zOjov-2OZ0E', 'https://youtu.be/zOjov-2OZ0E?t=2', 'https://youtube.com/shorts/zOjov-2OZ0E', 'https://youtube.com/embed/zOjov-2OZ0E']) {
   test(`YouTube: ${src}`, () => {
     const result = getVideoSource(src);
-    assert.equal(result.src, 'https://www.youtube-nocookie.com/embed/zOjov-2OZ0E?controls=0&enablejsapi=1&rel=0&playsinline=1&fs=0&disablekb=1&modestbranding=1&iv_load_policy=3');
+    assert.equal(result.src, 'https://www.youtube-nocookie.com/embed/zOjov-2OZ0E?controls=1&enablejsapi=1&rel=0&playsinline=1&fs=1&iv_load_policy=3');
     assert.equal(result.embed, true);
   });
 }

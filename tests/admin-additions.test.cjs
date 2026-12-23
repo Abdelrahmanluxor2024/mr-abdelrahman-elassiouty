@@ -410,12 +410,35 @@ test('image validation checks real signatures, content type and size; SVG reject
  await assert.rejects(validateImageFile(file('image/svg+xml',[60,115,118,103])));
  await assert.rejects(validateImageFile(file('image/jpeg',[255,216,255],MAX_IMAGE_BYTES+1)));
 });
-test('YouTube uses a chrome-free embedded player with custom lesson controls and best-effort quality menu',()=>{
+test('lesson playback progress resumes locally and next-lesson navigation stays in the platform',()=>{
+ const player=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
+ const lesson=fs.readFileSync('src/app/(student)/lesson/[id]/page.tsx','utf8');
+ assert.ok(player.includes('videoProgressKey(lessonId, videoId || source.src)'));
+ assert.ok(player.includes('resumePosition(saved)'));
+ assert.ok(player.includes('pagehide'));
+ assert.ok(player.includes('onEnded='));
+ assert.ok(player.includes('اكتملت المشاهدة'));
+ assert.ok(lesson.includes('href={`/lesson/${nextLesson.id}`}'));
+ assert.ok(lesson.includes('getLessonsByCourse(l.courseId)'));
+ assert.ok(!player.includes('window.location.href'));
+});
+test('YouTube keeps native settings for genuine quality and captions alongside blue custom lesson controls',()=>{
  const source=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
- assert.ok(source.includes('controls: 0'));
- assert.ok(source.includes('setPlaybackQuality'));
- assert.ok(source.includes('إعدادات الجودة'));
+ assert.ok(source.includes('controls: 1'));
+ assert.ok(source.includes('getAvailablePlaybackRates'));
+ assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
- assert.ok(urls.includes('controls=0&enablejsapi=1'));
+ assert.ok(source.includes('مستوى الصوت'));
+ assert.ok(source.includes('الجودة والترجمة من ⚙'));
+ assert.ok(source.includes('bg-[#071225]'));
+ assert.ok(source.includes('rel: 0'));
+ assert.ok(source.includes('iv_load_policy: 3'));
+ assert.ok(source.includes('!videoId && !ready'));
+ assert.ok(source.includes('!videoId && playerError'));
+ assert.ok(!source.includes('modestbranding'));
+ assert.ok(urls.includes('controls=1&enablejsapi=1'));
+ assert.ok(urls.includes('rel=0'));
+ assert.ok(urls.includes('iv_load_policy=3'));
+ assert.ok(!urls.includes('modestbranding'));
 });

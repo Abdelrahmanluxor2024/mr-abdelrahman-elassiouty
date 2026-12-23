@@ -8,6 +8,8 @@ import {
   getLessonById,
   getExamsByLesson,
   getStudentPassedExams,
+  getLessonsByCourse,
+  getCourseById,
   isEnrolledInCourse,
 } from "@/lib/firebase/services";
 import { lessonVideos, lessonFiles } from "@/lib/learning-content";
@@ -41,6 +43,7 @@ export default function LessonPage() {
   const [error, setError] = useState("");
   const [active, setActive] = useState("");
   const [completed, setCompleted] = useState(false);
+  const [nextLesson, setNextLesson] = useState<FirebaseLesson | null>(null);
   const [saving, setSaving] = useState(false);
   const [progressError, setProgressError] = useState("");
   useEffect(() => {
@@ -50,6 +53,7 @@ export default function LessonPage() {
       setLesson(null);
       setError("");
       setCompleted(false);
+      setNextLesson(null);
       setCourseGateLock(false);
       setProgressError("");
       try {
@@ -57,8 +61,12 @@ export default function LessonPage() {
         if (!l || cancelled) return;
         setCourseId(l.courseId);
         if (!(await isEnrolledInCourse(student.id, l.courseId))) return;
-        const list = await getExamsByLesson(id),
-          p = await getStudentPassedExams(student.id);
+        const [list, p, courseLessons, course] = await Promise.all([
+          getExamsByLesson(id),
+          getStudentPassedExams(student.id),
+          getLessonsByCourse(l.courseId),
+          getCourseById(l.courseId),
+        ]);
         if (cancelled) return;
         if (id === REVIEW_4X1_LESSON_2_ID && !p.has(REVIEW_4X1_EXAM_ID)) {
           setCourseGateLock(true);
@@ -67,6 +75,9 @@ export default function LessonPage() {
         setLesson(l);
         setExams(list);
         setPassed(p);
+        const next = courseLessons.find((item) => item.orderIndex > l.orderIndex) || null;
+        const sequentialLock = course?.sequentialLearning === true && list.length > 0 && !list.every((exam) => p.has(exam.id));
+        setNextLesson(sequentialLock ? null : next);
         setActive(lessonVideos(l)[0]?.id || "");
         await auth.authStateReady();
         if (auth.currentUser) {
@@ -160,6 +171,7 @@ export default function LessonPage() {
               key={current.id}
               src={current.url}
               watermarkText={`${student.fullName} • ${student.phone}`}
+              lessonId={lesson.id}
             />
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {videos.map((v, i) => (
@@ -274,8 +286,8 @@ export default function LessonPage() {
           <div>
             <h2 className="font-black">خلصت مذاكرة الدرس؟</h2>
             <p className="mt-2 text-sm text-muted">
-              سجّل إكماله لتحديث تقدمك ونشاطك. هذا تأكيد منك، وليس قياساً
-              تلقائياً لمدة مشاهدة الفيديو.
+              نحفظ موضع الفيديو ونسبة المشاهدة على هذا الجهاز للاستكمال لاحقاً؛
+              وسجّل إكمال الدرس لتحديث تقدمك ونشاطك على حسابك.
             </p>
           </div>
           <Button
@@ -304,6 +316,15 @@ export default function LessonPage() {
             )}
             {completed ? "الدرس مكتمل ✓" : "أنهيت هذا الدرس"}
           </Button>
+          {nextLesson && (
+            <Link
+              href={`/lesson/${nextLesson.id}`}
+              className="inline-flex items-center gap-2 rounded-xl theme-inverse bg-blue-600 px-4 py-2 text-sm font-bold text-ink transition hover:bg-blue-500"
+            >
+              الدرس التالي: {nextLesson.title}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </CardContent>
       </Card>
     </div>
