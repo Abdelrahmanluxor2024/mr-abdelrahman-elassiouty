@@ -11,11 +11,12 @@
  * quality/captions controls stay genuine and provider-controlled.
  */
 
-export type VideoSourceKind = "youtube" | "vimeo" | "hls" | "file" | "invalid";
+export type VideoSourceKind = "youtube" | "vimeo" | "iframe" | "hls" | "file" | "invalid";
 
 export type ResolvedVideoSource =
   | { kind: "youtube"; id: string; embedUrl: string }
   | { kind: "vimeo"; id: string; embedUrl: string }
+  | { kind: "iframe"; embedUrl: string }
   | { kind: "hls"; src: string }
   | { kind: "file"; src: string; mime: string }
   | { kind: "invalid"; src: ""; reason: string };
@@ -99,6 +100,12 @@ export function resolveVideoSource(rawInput: string): ResolvedVideoSource {
     };
   }
 
+  // VdoCipher (and similar provider players) only work as an embedded iframe;
+  // the provider keeps its own controls, quality and captions.
+  if (host === "player.vdocipher.com" || host === "vdocipher.com") {
+    return { kind: "iframe", embedUrl: url.toString() };
+  }
+
   const path = url.pathname.toLowerCase();
   if (path.endsWith(".m3u8")) return { kind: "hls", src: url.toString() };
 
@@ -121,6 +128,7 @@ export function getVideoSource(src: string): { src: string; embed: boolean } {
   switch (resolved.kind) {
     case "youtube":
     case "vimeo":
+    case "iframe":
       return { src: resolved.embedUrl, embed: true };
     case "hls":
     case "file":

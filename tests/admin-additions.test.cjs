@@ -422,7 +422,7 @@ test('lesson playback progress resumes locally and next-lesson navigation stays 
  assert.ok(lesson.includes('getLessonsByCourse(l.courseId)'));
  assert.ok(!player.includes('window.location.href'));
 });
-test('YouTube keeps native settings for genuine quality and captions alongside blue custom lesson controls',()=>{
+test('YouTube uses official API quality levels alongside blue custom lesson controls',()=>{
  const source=fs.readFileSync('src/components/course/blue-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
  assert.ok(source.includes('controls: 1'));
@@ -430,7 +430,9 @@ test('YouTube keeps native settings for genuine quality and captions alongside b
  assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
  assert.ok(source.includes('مستوى الصوت'));
- assert.ok(source.includes('تتحكم YouTube مباشرةً في جودة هذا الفيديو والترجمات'));
+ assert.ok(source.includes('getAvailableQualityLevels'));
+ assert.ok(source.includes('setPlaybackQuality'));
+ assert.ok(source.includes('getPlaybackQuality'));
  assert.ok(source.includes('bg-[#071225]'));
  assert.ok(source.includes('rel: 0'));
  assert.ok(source.includes('iv_load_policy: 3'));

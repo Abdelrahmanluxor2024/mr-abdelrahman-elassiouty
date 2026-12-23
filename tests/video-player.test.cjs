@@ -52,6 +52,13 @@ test('legacy iframe markup in video_url is unwrapped', () => {
   assert.equal(resolveVideoSource(youtubeHtml).kind, 'youtube');
 });
 
+test('VdoCipher player links resolve to a provider iframe', () => {
+  const result = resolveVideoSource('https://player.vdocipher.com/v1/?ottdata=abc123');
+  assert.equal(result.kind, 'iframe');
+  assert.equal(result.embedUrl, 'https://player.vdocipher.com/v1/?ottdata=abc123');
+  assert.equal(getVideoSource('https://player.vdocipher.com/v1/?ottdata=abc123').embed, true);
+});
+
 test('HLS playlists are detected for hls.js', () => {
   const result = resolveVideoSource('https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8');
   assert.equal(result.kind, 'hls');
