@@ -1134,6 +1134,10 @@ function YouTubePlayer({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const lastVolumeRef = useRef(80);
+  // YouTube's setPlaybackQuality is best-effort and often ignored until the
+  // level is buffered, so remember the request and re-apply it from the poll.
+  const pendingQualityRef = useRef<"auto" | string>("auto");
+  const lastQualityRetryRef = useRef(0);
 
   const { watchedPercent, videoCompleted, readSaved, record } = useVideoProgress(lessonId, id);
 
@@ -1185,6 +1189,16 @@ function YouTubePlayer({
               // Only genuinely available quality levels are offered.
               setQualityLevels(event.target.getAvailableQualityLevels?.() || []);
               setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
+              // Restore the remembered quality once its level is available.
+              const savedQuality = readPref("blue-player:yt-quality");
+              if (savedQuality && savedQuality !== "auto") {
+                const levels = event.target.getAvailableQualityLevels?.() || [];
+                if (levels.includes(savedQuality)) {
+                  pendingQualityRef.current = savedQuality;
+                  setSelectedQuality(savedQuality);
+                  event.target.setPlaybackQuality(savedQuality);
+                }
+              }
             },
             onStateChange: (event: { data: number; target: YTPlayer }) => {
               if (!alive) return;
@@ -1242,6 +1256,14 @@ function YouTubePlayer({
       setCurrentTime(now);
       setDuration(total);
       setCurrentQuality(player.getPlaybackQuality?.() || "auto");
+      // Levels appear as the video buffers — keep the menu up to date.
+      setQualityLevels(player.getAvailableQualityLevels?.() || []);
+      // Re-apply a manually chosen quality YouTube ignored (throttled).
+      const pending = pendingQualityRef.current;
+      if (pending !== "auto" && Date.now() - lastQualityRetryRef.current > 2000) {
+        lastQualityRetryRef.current = Date.now();
+        player.setPlaybackQuality(pending);
+      }
       if (total > 0 && player.getPlayerState?.() === 1) record(now, total);
     }, 500);
     return () => window.clearInterval(timer);
@@ -1315,9 +1337,18 @@ function YouTubePlayer({
 
   const changeQuality = useCallback((choice: "auto" | string) => {
     setSelectedQuality(choice);
-    // 'default' is YouTube's adaptive mode; specific codes request that level
-    // (best-effort — the applied level is reported back via onPlaybackQualityChange).
+    pendingQualityRef.current = choice;
+    writePref("blue-player:yt-quality", choice);
+    // 'default' is YouTube's adaptive mode; specific codes request that level.
+    // The poll re-applies it until onPlaybackQualityChange reports success.
     playerRef.current?.setPlaybackQuality(choice === "auto" ? "default" : choice);
+  }, []);
+
+  const refreshQualityLevels = useCallback(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    setQualityLevels(player.getAvailableQualityLevels?.() || []);
+    setCurrentQuality(player.getPlaybackQuality?.() || "auto");
   }, []);
 
   const toggleFullscreen = useCallback(() => {
@@ -1381,8 +1412,18 @@ function YouTubePlayer({
       onKeyDown={onKeyDown}
       className={`${shellClassName()} focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400/50`}
     >
-      <div className="relative aspect-video w-full bg-[#030914]">
+      <div
+        className="relative aspect-video w-full select-none bg-[#030914]"
+        onContextMenu={(event) => event.preventDefault()}
+        onDragStart={(event) => event.preventDefault()}
+      >
         <div ref={hostRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0" aria-label="مشغل فيديو YouTube" />
+        {/* Transparent shields over the top and bottom of the video: they
+            swallow clicks/right-clicks so YouTube's title overlay, end-screen
+            cards and residual UI never receive them. The middle band stays
+            interactive (play/pause, synced via the API). */}
+        <div aria-hidden className="absolute inset-x-0 top-0 z-10 h-[18%] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 z-10 h-[30%] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
         {!ready && !error && (
           <Spinner label="جارٍ تحميل مشغل YouTube…" />
         )}
@@ -1435,7 +1476,16 @@ function YouTubePlayer({
           )}
           <span className="min-w-0 flex-1" />
           <div className="relative">
-            <IconButton label="الإعدادات" onClick={() => setSettingsOpen((open) => !open)} active={settingsOpen}>
+            <IconButton
+              label="الإعدادات"
+              onClick={() => {
+                setSettingsOpen((open) => {
+                  if (!open) refreshQualityLevels();
+                  return !open;
+                });
+              }}
+              active={settingsOpen}
+            >
               <Settings2 className="h-5 w-5" />
             </IconButton>
             {(rate !== 1 || selectedQuality !== "auto") && (
