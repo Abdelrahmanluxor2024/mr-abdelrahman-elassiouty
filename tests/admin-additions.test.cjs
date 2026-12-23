@@ -434,6 +434,10 @@ test('YouTube uses official API quality levels alongside blue custom lesson cont
  assert.ok(source.includes('getAvailableQualityLevels'));
  assert.ok(source.includes('setPlaybackQuality'));
  assert.ok(source.includes('getPlaybackQuality'));
+ // Transparent top/bottom shields block YouTube title/end-screen clicks.
+ assert.ok(source.includes('h-[18%]'));
+ assert.ok(source.includes('h-[30%]'));
+ assert.ok(source.includes('onContextMenu'));
  assert.ok(source.includes('bg-[#071225]'));
  assert.ok(source.includes('rel: 0'));
  assert.ok(source.includes('iv_load_policy: 3'));
