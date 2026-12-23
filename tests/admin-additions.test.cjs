@@ -411,9 +411,9 @@ test('image validation checks real signatures, content type and size; SVG reject
  await assert.rejects(validateImageFile(file('image/jpeg',[255,216,255],MAX_IMAGE_BYTES+1)));
 });
 test('lesson playback progress resumes locally and next-lesson navigation stays in the platform',()=>{
- const player=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
+ const player=fs.readFileSync('src/components/course/blue-video-player.tsx','utf8');
  const lesson=fs.readFileSync('src/app/(student)/lesson/[id]/page.tsx','utf8');
- assert.ok(player.includes('videoProgressKey(lessonId, videoId || source.src)'));
+ assert.ok(player.includes('videoProgressKey(lessonId, mediaId)'));
  assert.ok(player.includes('resumePosition(saved)'));
  assert.ok(player.includes('pagehide'));
  assert.ok(player.includes('onEnded='));
@@ -423,19 +423,19 @@ test('lesson playback progress resumes locally and next-lesson navigation stays 
  assert.ok(!player.includes('window.location.href'));
 });
 test('YouTube keeps native settings for genuine quality and captions alongside blue custom lesson controls',()=>{
- const source=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
+ const source=fs.readFileSync('src/components/course/blue-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
  assert.ok(source.includes('controls: 1'));
  assert.ok(source.includes('getAvailablePlaybackRates'));
  assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
  assert.ok(source.includes('مستوى الصوت'));
- assert.ok(source.includes('الجودة والترجمة من ⚙'));
+ assert.ok(source.includes('تتحكم YouTube مباشرةً في جودة هذا الفيديو والترجمات'));
  assert.ok(source.includes('bg-[#071225]'));
  assert.ok(source.includes('rel: 0'));
  assert.ok(source.includes('iv_load_policy: 3'));
- assert.ok(source.includes('!videoId && !ready'));
- assert.ok(source.includes('!videoId && playerError'));
+ assert.ok(source.includes('!ready && !error'));
+ assert.ok(source.includes('role="alert"'));
  assert.ok(!source.includes('modestbranding'));
  assert.ok(urls.includes('controls=1&enablejsapi=1'));
  assert.ok(urls.includes('rel=0'));

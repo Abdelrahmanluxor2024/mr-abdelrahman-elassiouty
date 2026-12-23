@@ -7,6 +7,7 @@ const PUBLIC_PATHS = [
   '/forgot-password',
   '/about',
   '/courses',
+  '/demo',
 ];
 
 export async function middleware(request: NextRequest) {
