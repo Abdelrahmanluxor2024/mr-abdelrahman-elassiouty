@@ -68,6 +68,46 @@ body {
 }
 
 
+/* Keep the full lesson player UI visible when the whole course player enters fullscreen.
+   The video remains a native 16:9 surface; controls stay in their own row below it. */
+.lesson-video-player-shell:fullscreen,
+.lesson-video-player-shell:-webkit-full-screen {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: #030914;
+  overflow: hidden;
+}
+.lesson-video-player-shell:fullscreen .lesson-video-player-screen,
+.lesson-video-player-shell:-webkit-full-screen .lesson-video-player-screen {
+  width: min(100vw, calc((100dvh - 128px) * 16 / 9));
+  height: min(calc(100dvh - 128px), calc(100vw * 9 / 16));
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  justify-self: center;
+  align-self: center;
+}
+.lesson-video-player-shell:fullscreen .lesson-video-player-controls,
+.lesson-video-player-shell:-webkit-full-screen .lesson-video-player-controls {
+  width: min(100%, 1100px);
+  max-height: 30dvh;
+  justify-self: center;
+  overflow-y: auto;
+}
+@media (max-height: 480px) {
+  .lesson-video-player-shell:fullscreen .lesson-video-player-screen,
+  .lesson-video-player-shell:-webkit-full-screen .lesson-video-player-screen {
+    width: min(100vw, calc((100dvh - 104px) * 16 / 9));
+    height: min(calc(100dvh - 104px), calc(100vw * 9 / 16));
+  }
+}
+
 /* Bundled fonts: no Google Fonts request required at build time. */
 :root { --font-cairo: "Cairo"; --font-tajawal: "Tajawal"; --font-inter: "Inter"; }
 

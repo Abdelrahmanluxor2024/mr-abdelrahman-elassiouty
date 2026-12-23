@@ -272,14 +272,18 @@ export function SecureVideoPlayer({ src, poster, watermarkText, lessonId }: Prop
     const target = playerShellRef.current;
     if (target?.requestFullscreen) void target.requestFullscreen();
     else {
-      const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-      video?.webkitEnterFullscreen?.();
+      const iframe = youtubeHostRef.current?.querySelector("iframe");
+      if (iframe?.requestFullscreen) void iframe.requestFullscreen();
+      else {
+        const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+        video?.webkitEnterFullscreen?.();
+      }
     }
   };
 
   return (
-    <div ref={playerShellRef} className="relative overflow-hidden rounded-2xl border border-blue-400/20 bg-[#071225] text-white shadow-2xl shadow-blue-950/30 ring-1 ring-white/5">
-      <div className="relative aspect-video w-full bg-[#030914]">
+    <div ref={playerShellRef} className="lesson-video-player-shell relative overflow-hidden rounded-2xl border border-blue-400/20 bg-[#071225] text-white shadow-2xl shadow-blue-950/30 ring-1 ring-white/5">
+      <div className="lesson-video-player-screen relative aspect-video w-full bg-[#030914]">
         {videoId ? (
           <div ref={youtubeHostRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0" aria-label="مشغل فيديو YouTube" />
         ) : (
@@ -292,7 +296,7 @@ export function SecureVideoPlayer({ src, poster, watermarkText, lessonId }: Prop
         </div>}
         {!videoId && !playing && !playerError && ready && <button aria-label="تشغيل الفيديو" onClick={toggle} className="absolute inset-0 z-10 m-auto grid h-16 w-16 place-items-center self-center rounded-full border border-blue-200/35 bg-blue-600/95 text-white shadow-xl shadow-blue-950/50 transition duration-200 hover:scale-105 hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300/60"><Play className="ml-1 h-7 w-7 fill-current" /></button>}
       </div>
-      <div className="space-y-1 border-t border-blue-300/10 bg-gradient-to-b from-[#0b1930] to-[#071225] px-3 pb-2 pt-2 sm:px-4">
+      <div className="lesson-video-player-controls space-y-1 border-t border-blue-300/10 bg-gradient-to-b from-[#0b1930] to-[#071225] px-3 pb-2 pt-2 sm:px-4">
         {videoId && !ready && !playerError && <p className="px-2 py-1 text-xs text-blue-100/75" aria-live="polite">جارٍ تحميل مشغل YouTube…</p>}
         {videoId && playerError && <p className="px-2 py-1 text-xs leading-6 text-amber-200" role="alert">{playerError}</p>}
         <input aria-label="التقدم في الفيديو" type="range" min="0" max="100" step="0.1" value={progress} onChange={(e) => seek(Number(e.target.value))} className="h-2 w-full cursor-pointer accent-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300" />

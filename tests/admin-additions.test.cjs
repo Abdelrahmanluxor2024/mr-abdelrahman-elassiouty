@@ -422,6 +422,17 @@ test('lesson playback progress resumes locally and next-lesson navigation stays 
  assert.ok(lesson.includes('getLessonsByCourse(l.courseId)'));
  assert.ok(!player.includes('window.location.href'));
 });
+test('fullscreen expands the complete player shell and keeps its controls below the 16:9 video',()=>{
+ const source=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
+ const styles=fs.readFileSync('src/app/globals.css','utf8');
+ assert.ok(source.includes('className="lesson-video-player-shell'));
+ assert.ok(source.includes('className="lesson-video-player-screen'));
+ assert.ok(source.includes('className="lesson-video-player-controls'));
+ assert.ok(source.includes('target.requestFullscreen()'));
+ assert.ok(styles.includes('.lesson-video-player-shell:fullscreen'));
+ assert.ok(styles.includes('aspect-ratio: 16 / 9'));
+ assert.ok(styles.includes('grid-template-rows: minmax(0, 1fr) auto'));
+});
 test('YouTube keeps native settings for genuine quality and captions alongside blue custom lesson controls',()=>{
  const source=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
