@@ -434,8 +434,10 @@ test('YouTube keeps native controls for real quality (API quality functions are 
  assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
  assert.ok(source.includes('مستوى الصوت'));
- // Shields block the title overlay and the area above the native bar, leaving the gear reachable.
+ // Top shield covers only the left 60% (title/channel); the top-right gear stays clickable.
  assert.ok(source.includes('h-[18%]'));
+ assert.ok(source.includes('w-[60%]'));
+ // Bottom shield covers the area above the native bar, leaving the gear reachable.
  assert.ok(source.includes('bottom-12'));
  assert.ok(source.includes('onContextMenu'));
  // Fullscreen overlays the control bar on the video (full player + timeline).
