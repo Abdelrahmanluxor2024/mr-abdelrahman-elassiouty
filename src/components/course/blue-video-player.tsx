@@ -1346,14 +1346,14 @@ function YouTubePlayer({
         onDragStart={(event) => event.preventDefault()}
       >
         <div ref={hostRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0" aria-label="مشغل فيديو YouTube" />
-        {/* Transparent shields: the top one covers only the left 60% of the
-            top band — the title/channel overlay (clicking it would open
-            YouTube) — leaving the right 40% open so YouTube's top-right
-            icons, including the settings gear for quality, stay clickable.
-            The bottom one covers the area above YouTube's native control
-            bar so end-screen cards never get clicks, while leaving the bar
-            itself reachable. */}
-        <div aria-hidden className="absolute left-0 top-0 z-10 h-[18%] w-[60%] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
+        {/* Transparent shields: the top one covers the whole top band
+            except the rightmost 64px, where YouTube's settings gear lives
+            (quality). Title/channel, volume, captions and any "more"
+            options stay blocked so nothing opens YouTube or copies the
+            link. The bottom one covers the area above YouTube's native
+            control bar so end-screen cards never get clicks, while leaving
+            the bar itself reachable. */}
+        <div aria-hidden className="absolute left-0 right-16 top-0 z-10 h-[18%] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
         <div aria-hidden className="absolute inset-x-0 bottom-12 z-10 h-[calc(28%-3rem)] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
         {!ready && !error && (
           <Spinner label="جارٍ تحميل مشغل YouTube…" />

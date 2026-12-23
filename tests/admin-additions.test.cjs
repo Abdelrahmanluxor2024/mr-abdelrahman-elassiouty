@@ -434,9 +434,9 @@ test('YouTube keeps native controls for real quality (API quality functions are 
  assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
  assert.ok(source.includes('مستوى الصوت'));
- // Top shield covers only the left 60% (title/channel); the top-right gear stays clickable.
+ // Top shield covers all but the rightmost 64px (the settings gear); title/channel/volume/more stay blocked.
  assert.ok(source.includes('h-[18%]'));
- assert.ok(source.includes('w-[60%]'));
+ assert.ok(source.includes('right-16'));
  // Bottom shield covers the area above the native bar, leaving the gear reachable.
  assert.ok(source.includes('bottom-12'));
  assert.ok(source.includes('onContextMenu'));
