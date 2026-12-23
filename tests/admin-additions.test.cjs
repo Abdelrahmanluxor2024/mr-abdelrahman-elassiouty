@@ -410,12 +410,15 @@ test('image validation checks real signatures, content type and size; SVG reject
  await assert.rejects(validateImageFile(file('image/svg+xml',[60,115,118,103])));
  await assert.rejects(validateImageFile(file('image/jpeg',[255,216,255],MAX_IMAGE_BYTES+1)));
 });
-test('YouTube uses a chrome-free embedded player with custom lesson controls and best-effort quality menu',()=>{
+test('YouTube keeps native settings for genuine quality and captions alongside blue custom lesson controls',()=>{
  const source=fs.readFileSync('src/components/course/secure-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
- assert.ok(source.includes('controls: 0'));
- assert.ok(source.includes('setPlaybackQuality'));
- assert.ok(source.includes('إعدادات الجودة'));
+ assert.ok(source.includes('controls: 1'));
+ assert.ok(source.includes('getAvailablePlaybackRates'));
+ assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
- assert.ok(urls.includes('controls=0&enablejsapi=1'));
+ assert.ok(source.includes('مستوى الصوت'));
+ assert.ok(source.includes('الجودة والترجمة من ⚙'));
+ assert.ok(source.includes('bg-[#071225]'));
+ assert.ok(urls.includes('controls=1&enablejsapi=1'));
 });

@@ -11,7 +11,7 @@ export function getVideoSource(src: string): {src: string; embed: boolean} {
       // own quality menu is provider-controlled; the site cannot force it via
       // a separate sample video or hide YouTube's underlying service entirely.
       return {
-        src: `https://www.youtube-nocookie.com/embed/${id}?controls=0&enablejsapi=1&rel=0&playsinline=1&fs=0&disablekb=1&modestbranding=1&iv_load_policy=3`,
+        src: `https://www.youtube-nocookie.com/embed/${id}?controls=1&enablejsapi=1&rel=0&playsinline=1&fs=1&modestbranding=1`,
         embed: true,
       };
     }

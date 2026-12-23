@@ -14,7 +14,7 @@ const reviewContent = load('src/lib/review-4x1-content.ts');
 for (const src of ['https://www.youtube.com/watch?v=zOjov-2OZ0E', 'https://youtu.be/zOjov-2OZ0E?t=2', 'https://youtube.com/shorts/zOjov-2OZ0E', 'https://youtube.com/embed/zOjov-2OZ0E']) {
   test(`YouTube: ${src}`, () => {
     const result = getVideoSource(src);
-    assert.equal(result.src, 'https://www.youtube-nocookie.com/embed/zOjov-2OZ0E?controls=0&enablejsapi=1&rel=0&playsinline=1&fs=0&disablekb=1&modestbranding=1&iv_load_policy=3');
+    assert.equal(result.src, 'https://www.youtube-nocookie.com/embed/zOjov-2OZ0E?controls=1&enablejsapi=1&rel=0&playsinline=1&fs=1&modestbranding=1');
     assert.equal(result.embed, true);
   });
 }
