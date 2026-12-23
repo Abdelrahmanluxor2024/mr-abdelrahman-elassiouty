@@ -4,18 +4,21 @@
  * Blue Video Player — the platform's professional embedded video player.
  *
  * Playback modes (chosen by `resolveVideoSource`, never guessed):
- *  1. YouTube  — official IFrame Player API, `controls: 1`. YouTube owns
- *     quality, captions, branding and links inside the frame; the blue
+ *  1. YouTube  — official IFrame Player API, `controls: 1`. The blue
  *     control bar below the video is synced with the API (play/pause, seek,
- *     volume, speed, fullscreen, progress persistence). No fake quality
- *     selector is shown for YouTube — the settings menu says so explicitly.
- *  2. Vimeo    — plain provider iframe (no JS API dependency). Vimeo's own
- *     controls stay genuine; the shell only adds framing, next/prev and
- *     container fullscreen.
+ *     volume, speed, fullscreen, progress persistence). Quality is offered
+ *     only for levels reported by `getAvailableQualityLevels()` and applied
+ *     via `setPlaybackQuality()`; the applied level is always read back from
+ *     `getPlaybackQuality()`, never assumed. Branding/links inside the
+ *     frame stay YouTube's.
+ *  2. Provider iframes (Vimeo, VdoCipher) — plain iframe, no JS API
+ *     dependency. The provider's own controls stay genuine; the shell only
+ *     adds framing, next/prev and container fullscreen.
  *  3. Custom   — direct files and HLS (hls.js, lazy-imported only for .m3u8).
  *     Full blue overlay controls: seek, volume, speed, PiP, fullscreen,
- *     captions, keyboard shortcuts, auto-hiding chrome, and REAL quality
- *     switching from the manifest's renditions (Auto = adaptive).
+ *     keyboard shortcuts, auto-hiding chrome, and REAL quality switching
+ *     from the manifest's renditions (Auto = adaptive). Single-file sources
+ *     honestly report a fixed quality.
  *
  * Design tokens are the platform's own: brand blues (Tailwind `brand-*`),
  * dark navy shell (#071225 / #030914), Cairo/Tajawal, rounded-2xl.
@@ -23,8 +26,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Captions,
-  CaptionsOff,
   Check,
   Gauge,
   Loader2,
@@ -55,13 +56,6 @@ import {
 /* Shared types & helpers                                              */
 /* ------------------------------------------------------------------ */
 
-export type VideoTrackOption = {
-  kind?: "subtitles" | "captions";
-  label: string;
-  language: string;
-  src: string;
-};
-
 export type BlueVideoPlayerProps = {
   src: string;
   poster?: string;
@@ -72,8 +66,6 @@ export type BlueVideoPlayerProps = {
   title?: string;
   /** Demo mode: clearly labelled, no watermark, no "secure" framing. */
   demo?: boolean;
-  /** Optional subtitle/caption tracks for HTML5 sources. */
-  tracks?: VideoTrackOption[];
   onNext?: () => void;
   onPrev?: () => void;
   nextLabel?: string;
@@ -397,7 +389,6 @@ function CustomPlayer({
   lessonId,
   title,
   demo = false,
-  tracks,
   onNext,
   onPrev,
   nextLabel,
@@ -409,7 +400,6 @@ function CustomPlayer({
   lessonId: string;
   title?: string;
   demo?: boolean;
-  tracks?: VideoTrackOption[];
   onNext?: () => void;
   onPrev?: () => void;
   nextLabel?: string;
@@ -446,8 +436,7 @@ function CustomPlayer({
   const [qualityToast, setQualityToast] = useState("");
   const [audioTrackOptions, setAudioTrackOptions] = useState<{ index: number; label: string }[]>([]);
   const [selectedAudioTrack, setSelectedAudioTrack] = useState(0);
-  const [subtitleOptions, setSubtitleOptions] = useState<{ id: string; label: string; language: string }[]>([]);
-  const [selectedSubtitle, setSelectedSubtitle] = useState<string | null>(null);
+
 
   const mediaId = useMemo(() => {
     try {
@@ -473,8 +462,6 @@ function CustomPlayer({
     setLevels([]);
     setActiveQuality("—");
     setSelectedQuality(readPref(PREF_QUALITY_KEY) === "auto" ? "auto" : Number(readPref(PREF_QUALITY_KEY)) || "auto");
-    setSubtitleOptions([]);
-    setSelectedSubtitle(null);
 
     const applySavedSpeed = () => {
       const saved = Number(readPref(PREF_SPEED_KEY));
@@ -518,14 +505,7 @@ function CustomPlayer({
               label: track.name || track.lang || `مسار صوتي ${index + 1}`,
             })),
           );
-          if (hls.audioTracks.length) setSelectedAudioTrack(hls.audioTracks.length ? 0 : 0);
-          setSubtitleOptions(
-            hls.subtitleTracks.map((track, index) => ({
-              id: `hls:${index}`,
-              label: track.name || track.lang || `ترجمة ${index + 1}`,
-              language: track.lang || "",
-            })),
-          );
+          if (hls.audioTracks.length) setSelectedAudioTrack(0);
           // Restore the remembered quality preference when it still exists.
           const saved = readPref(PREF_QUALITY_KEY);
           if (saved && saved !== "auto") {
@@ -585,29 +565,6 @@ function CustomPlayer({
       video.load();
     };
   }, [source, reloadKey]);
-
-  /* ---------- captions from <track> elements (file sources) ---------- */
-  useEffect(() => {
-    if (!tracks?.length) return;
-    const video = videoRef.current;
-    if (!video) return;
-    const refresh = () => {
-      const options: { id: string; label: string; language: string }[] = [];
-      Array.from(video.textTracks).forEach((track, index) => {
-        if (track.kind === "subtitles" || track.kind === "captions") {
-          options.push({ id: `file:${index}`, label: track.label || `ترجمة ${index + 1}`, language: track.language });
-        }
-      });
-      if (options.length) setSubtitleOptions(options);
-    };
-    video.addEventListener("loadedmetadata", refresh);
-    video.addEventListener("addtrack", refresh);
-    return () => {
-      video.removeEventListener("loadedmetadata", refresh);
-      video.removeEventListener("addtrack", refresh);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracks, reloadKey]);
 
   /* ---------- auto-hide chrome ---------- */
   const bumpControls = useCallback(() => {
@@ -744,21 +701,6 @@ function CustomPlayer({
     setSelectedAudioTrack(index);
   }, []);
 
-  const changeSubtitle = useCallback((id: string | null) => {
-    setSelectedSubtitle(id);
-    if (id?.startsWith("hls:")) {
-      // hls.js owns the TextTrack for manifest subtitles; just switch it.
-      const hls = hlsRef.current;
-      if (hls) hls.subtitleTrack = Number(id.split(":")[1]);
-      return;
-    }
-    const video = videoRef.current;
-    if (!video) return;
-    Array.from(video.textTracks).forEach((track, index) => {
-      track.mode = id === `file:${index}` ? "showing" : "hidden";
-    });
-  }, []);
-
   const toggleFullscreen = useCallback(() => {
     const target = shellRef.current;
     if (!target) return;
@@ -815,9 +757,6 @@ function CustomPlayer({
         break;
       case "p":
         togglePiP();
-        break;
-      case "c":
-        if (subtitleOptions.length) changeSubtitle(selectedSubtitle ? null : subtitleOptions[0].id);
         break;
       case "home":
         seekTo(0);
@@ -900,11 +839,7 @@ function CustomPlayer({
             if (source.kind === "file") setError("تعذر تحميل ملف الفيديو. قد يكون غير متاح أو بصيغة غير مدعومة.");
           }}
           className="h-full w-full bg-[#030914] object-contain"
-        >
-          {tracks?.map((track) => (
-            <track key={track.src} kind={track.kind ?? "subtitles"} src={track.src} label={track.label} srcLang={track.language} />
-          ))}
-        </video>
+        />
 
         {watermarkText && !demo && <Watermark text={watermarkText} />}
 
@@ -972,7 +907,7 @@ function CustomPlayer({
 
           <div className={`bg-gradient-to-t from-[#030914]/90 via-[#071225]/70 to-transparent px-3 pb-3 pt-10 ${controlsVisible ? "pointer-events-auto" : "pointer-events-none"}`}>
             <Scrubber duration={duration} currentTime={currentTime} bufferedPct={bufferedPct} onSeek={seekTo} />
-            <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-blue-50">
+            <div dir="ltr" className="mt-1 flex flex-wrap items-center gap-1 text-xs text-blue-50">
               <IconButton label={playing ? "إيقاف مؤقت" : "تشغيل"} onClick={togglePlay}>
                 {playing ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
               </IconButton>
@@ -987,20 +922,15 @@ function CustomPlayer({
               </span>
               {onPrev && (
                 <IconButton label={prevLabel ?? "الفيديو السابق"} onClick={onPrev}>
-                  <SkipBack className="h-5 w-5 -scale-x-100" />
+                  <SkipBack className="h-5 w-5" />
                 </IconButton>
               )}
               {onNext && (
                 <IconButton label={nextLabel ?? "الفيديو التالي"} onClick={onNext}>
-                  <SkipForward className="h-5 w-5 -scale-x-100" />
+                  <SkipForward className="h-5 w-5" />
                 </IconButton>
               )}
               <span className="min-w-0 flex-1" />
-              {subtitleOptions.length > 0 && (
-                <IconButton label={selectedSubtitle ? "إيقاف الترجمة" : "تشغيل الترجمة"} active={!!selectedSubtitle} onClick={() => changeSubtitle(selectedSubtitle ? null : subtitleOptions[0].id)}>
-                  {selectedSubtitle ? <Captions className="h-5 w-5" /> : <CaptionsOff className="h-5 w-5" />}
-                </IconButton>
-              )}
               {pipSupported && (
                 <IconButton label="صورة داخل صورة" onClick={togglePiP}>
                   <PictureInPicture2 className="h-5 w-5" />
@@ -1018,7 +948,7 @@ function CustomPlayer({
                 {settingsOpen && (
                   <>
                     <button type="button" aria-hidden tabIndex={-1} onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-30 cursor-default bg-transparent" />
-                    <div role="menu" aria-label="إعدادات المشغل" className="absolute bottom-12 left-0 z-40 max-h-[70vh] w-72 overflow-y-auto rounded-2xl border border-blue-300/20 bg-[#0a1830] p-1.5 shadow-2xl shadow-blue-950/60">
+                    <div role="menu" aria-label="إعدادات المشغل" className="absolute bottom-12 right-0 z-40 max-h-[70vh] w-72 overflow-y-auto rounded-2xl border border-blue-300/20 bg-[#0a1830] p-1.5 shadow-2xl shadow-blue-950/60">
                       <div className="flex items-center justify-between px-2 pb-1 pt-1.5">
                         <p className="text-xs font-bold text-white">إعدادات المشغل</p>
                         <button type="button" aria-label="إغلاق الإعدادات" onClick={() => setSettingsOpen(false)} className="grid h-6 w-6 place-items-center rounded-full text-blue-200 transition hover:bg-blue-400/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
@@ -1057,18 +987,6 @@ function CustomPlayer({
                           ))}
                         </SettingsSection>
                       )}
-                      <SettingsSection title="الترجمة">
-                        {subtitleOptions.length ? (
-                          <>
-                            <SettingsRow label="إيقاف" active={selectedSubtitle === null} onClick={() => changeSubtitle(null)} />
-                            {subtitleOptions.map((option) => (
-                              <SettingsRow key={option.id} label={option.label} active={selectedSubtitle === option.id} onClick={() => changeSubtitle(option.id)} />
-                            ))}
-                          </>
-                        ) : (
-                          <p className="px-2 py-1.5 text-xs leading-6 text-blue-100/70">لا توجد ترجمات متاحة لهذا الفيديو.</p>
-                        )}
-                      </SettingsSection>
                     </div>
                   </>
                 )}
@@ -1107,8 +1025,29 @@ type YTPlayer = {
   getAvailablePlaybackRates(): number[];
   getPlaybackRate(): number;
   setPlaybackRate(rate: number): void;
+  getAvailableQualityLevels(): string[];
+  getPlaybackQuality(): string;
+  setPlaybackQuality(quality: string): void;
   destroy(): void;
 };
+
+/** Human labels for YouTube's IFrame API quality codes. */
+const YOUTUBE_QUALITY_LABELS: Record<string, string> = {
+  tiny: "144p",
+  small: "240p",
+  medium: "360p",
+  large: "480p",
+  hd720: "720p",
+  hd1080: "1080p",
+  hd1440: "1440p",
+  hd2160: "2160p",
+  ultra: "4K",
+  default: "تلقائي",
+  auto: "تلقائي",
+};
+function youtubeQualityLabel(quality: string): string {
+  return YOUTUBE_QUALITY_LABELS[quality] || quality;
+}
 type YTApi = { Player: new (element: HTMLElement, options: Record<string, unknown>) => YTPlayer };
 declare global {
   interface Window {
@@ -1188,6 +1127,9 @@ function YouTubePlayer({
   const [duration, setDuration] = useState(0);
   const [rates, setRates] = useState<number[]>([1]);
   const [rate, setRate] = useState(1);
+  const [qualityLevels, setQualityLevels] = useState<string[]>([]);
+  const [currentQuality, setCurrentQuality] = useState("auto");
+  const [selectedQuality, setSelectedQuality] = useState<"auto" | string>("auto");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const lastVolumeRef = useRef(80);
@@ -1237,6 +1179,9 @@ function YouTubePlayer({
                 event.target.setPlaybackRate(savedSpeed);
                 setRate(savedSpeed);
               }
+              // Only genuinely available quality levels are offered.
+              setQualityLevels(event.target.getAvailableQualityLevels?.() || []);
+              setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
             },
             onStateChange: (event: { data: number; target: YTPlayer }) => {
               if (!alive) return;
@@ -1255,9 +1200,14 @@ function YouTubePlayer({
               }
               const available = event.target.getAvailablePlaybackRates?.() || [1];
               setRates(available.length ? available : [1]);
+              setQualityLevels(event.target.getAvailableQualityLevels?.() || []);
+              setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
             },
-            // YouTube owns quality selection and application — nothing to do.
-            onPlaybackQualityChange: () => undefined,
+            onPlaybackQualityChange: (event: { target: YTPlayer }) => {
+              if (!alive) return;
+              // Reflect what YouTube actually applied (it may ignore requests).
+              setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
+            },
             onError: (event: { data?: number }) => {
               if (!alive) return;
               setReady(true);
@@ -1288,6 +1238,7 @@ function YouTubePlayer({
       const total = player.getDuration?.() || 0;
       setCurrentTime(now);
       setDuration(total);
+      setCurrentQuality(player.getPlaybackQuality?.() || "auto");
       if (total > 0 && player.getPlayerState?.() === 1) record(now, total);
     }, 500);
     return () => window.clearInterval(timer);
@@ -1357,6 +1308,13 @@ function YouTubePlayer({
     playerRef.current?.setPlaybackRate(next);
     setRate(next);
     writePref(PREF_SPEED_KEY, String(next));
+  }, []);
+
+  const changeQuality = useCallback((choice: "auto" | string) => {
+    setSelectedQuality(choice);
+    // 'default' is YouTube's adaptive mode; specific codes request that level
+    // (best-effort — the applied level is reported back via onPlaybackQualityChange).
+    playerRef.current?.setPlaybackQuality(choice === "auto" ? "default" : choice);
   }, []);
 
   const toggleFullscreen = useCallback(() => {
@@ -1446,7 +1404,7 @@ function YouTubePlayer({
       <div className="space-y-1 border-t border-blue-300/10 bg-gradient-to-b from-[#0b1930] to-[#071225] px-3 pb-2 pt-2 sm:px-4">
         {error && !ready && <p className="px-2 py-1 text-xs leading-6 text-amber-200" role="alert">{error}</p>}
         <Scrubber duration={duration} currentTime={currentTime} bufferedPct={progressPct} onSeek={seekTo} />
-        <div className="flex flex-wrap items-center gap-1 text-xs text-blue-50">
+        <div dir="ltr" className="flex flex-wrap items-center gap-1 text-xs text-blue-50">
           <IconButton label={playing ? "إيقاف مؤقت" : "تشغيل"} onClick={togglePlay}>
             {playing ? <Pause className="h-5 w-5 fill-current" /> : <Play className="h-5 w-5 fill-current" />}
           </IconButton>
@@ -1464,12 +1422,12 @@ function YouTubePlayer({
           </span>
           {onPrev && (
             <IconButton label={prevLabel ?? "الفيديو السابق"} onClick={onPrev}>
-              <SkipBack className="h-5 w-5 -scale-x-100" />
+              <SkipBack className="h-5 w-5" />
             </IconButton>
           )}
           {onNext && (
             <IconButton label={nextLabel ?? "الفيديو التالي"} onClick={onNext}>
-              <SkipForward className="h-5 w-5 -scale-x-100" />
+              <SkipForward className="h-5 w-5" />
             </IconButton>
           )}
           <span className="min-w-0 flex-1" />
@@ -1477,24 +1435,41 @@ function YouTubePlayer({
             <IconButton label="الإعدادات" onClick={() => setSettingsOpen((open) => !open)} active={settingsOpen}>
               <Settings2 className="h-5 w-5" />
             </IconButton>
-            {rate !== 1 && (
+            {(rate !== 1 || selectedQuality !== "auto") && (
               <span className="absolute -left-1 -top-1 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white ring-1 ring-[#071225]">
-                {rate}x
+                {selectedQuality !== "auto" ? youtubeQualityLabel(selectedQuality) : `${rate}x`}
               </span>
             )}
             {settingsOpen && (
               <>
                 <button type="button" aria-hidden tabIndex={-1} onClick={() => setSettingsOpen(false)} className="fixed inset-0 z-30 cursor-default bg-transparent" />
-                <div role="menu" aria-label="إعدادات المشغل" className="absolute bottom-12 left-0 z-40 max-h-[70vh] w-72 overflow-y-auto rounded-2xl border border-blue-300/20 bg-[#0a1830] p-1.5 shadow-2xl shadow-blue-950/60">
+                <div role="menu" aria-label="إعدادات المشغل" className="absolute bottom-12 right-0 z-40 max-h-[70vh] w-72 overflow-y-auto rounded-2xl border border-blue-300/20 bg-[#0a1830] p-1.5 shadow-2xl shadow-blue-950/60">
                   <div className="flex items-center justify-between px-2 pb-1 pt-1.5">
                     <p className="text-xs font-bold text-white">إعدادات المشغل</p>
                     <button type="button" aria-label="إغلاق الإعدادات" onClick={() => setSettingsOpen(false)} className="grid h-6 w-6 place-items-center rounded-full text-blue-200 transition hover:bg-blue-400/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
                       <X className="h-4 w-4" />
                     </button>
                   </div>
-                  <SettingsSection title="الجودة والترجمة">
-                    <p className="px-2 py-1.5 text-xs leading-6 text-blue-100/70">
-                      تتحكم YouTube مباشرةً في جودة هذا الفيديو والترجمات داخل المشغل — استخدم زر الإعدادات (⚙) أسفل الفيديو للتبديل بين الجودات والترجمات المتاحة. لا توجد قائمة جودة مكررة هنا لتجنّب أي تغيير وهمي.
+                  <SettingsSection title="الجودة">
+                    <SettingsRow
+                      label="تلقائي"
+                      hint={currentQuality !== "auto" && currentQuality !== "default" ? `الحالية: ${youtubeQualityLabel(currentQuality)}` : undefined}
+                      active={selectedQuality === "auto"}
+                      onClick={() => changeQuality("auto")}
+                    />
+                    {qualityLevels
+                      .filter((quality) => quality !== "default" && quality !== "auto")
+                      .map((quality) => (
+                        <SettingsRow
+                          key={quality}
+                          label={youtubeQualityLabel(quality)}
+                          hint={currentQuality === quality ? "الحالية" : undefined}
+                          active={selectedQuality === quality}
+                          onClick={() => changeQuality(quality)}
+                        />
+                      ))}
+                    <p className="px-2 pb-1 pt-1 text-[11px] leading-5 text-blue-100/60">
+                      الجودات المعروضة هي المتاحة فعليًا لهذا الفيديو من YouTube، ويُطبَّق الاختيار حسب توفرها.
                     </p>
                   </SettingsSection>
                   <SettingsSection title="سرعة التشغيل">
@@ -1519,8 +1494,8 @@ function YouTubePlayer({
 /* Vimeo player (provider iframe, genuine controls)                   */
 /* ================================================================== */
 
-function VimeoPlayer({
-  id,
+function ProviderIframePlayer({
+  embedUrl,
   title,
   demo = false,
   onNext,
@@ -1528,7 +1503,7 @@ function VimeoPlayer({
   nextLabel,
   prevLabel,
 }: {
-  id: string;
+  embedUrl: string;
   title?: string;
   demo?: boolean;
   onNext?: () => void;
@@ -1538,7 +1513,6 @@ function VimeoPlayer({
 }) {
   const shellRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const embedUrl = `https://player.vimeo.com/video/${id}?title=0&byline=0&portrait=0&badge=0&autopause=0&playsinline=1`;
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(document.fullscreenElement === shellRef.current);
@@ -1556,7 +1530,7 @@ function VimeoPlayer({
       <div className="relative aspect-video w-full bg-[#030914]">
         <iframe
           src={embedUrl}
-          title={title || `فيديو Vimeo ${id}`}
+          title={title || "فيديو مضمّن"}
           allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share"
           referrerPolicy="strict-origin-when-cross-origin"
           loading="lazy"
@@ -1564,12 +1538,12 @@ function VimeoPlayer({
         />
         {demo && (
           <span className="pointer-events-none absolute right-4 top-4 z-10 rounded-full border border-blue-300/30 bg-blue-950/80 px-3 py-1 text-[11px] font-bold text-blue-200">
-            وضع التجربة — فيديو Vimeo
+            وضع التجربة — فيديو مضمّن
           </span>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-blue-300/10 bg-gradient-to-b from-[#0b1930] to-[#071225] px-4 py-2.5 text-xs text-blue-100/75">
-        <p className="flex-1 leading-6">مشغّل Vimeo المضمّن — الجودة والترجمة والصورة داخل صورة من إعدادات Vimeo داخل الفيديو.</p>
+        <p className="flex-1 leading-6">مشغّل المزوّد المضمّن — الجودة والصورة داخل صورة من إعدادات المزوّد داخل الفيديو.</p>
         {onPrev && (
           <IconButton label={prevLabel ?? "الفيديو السابق"} onClick={onPrev}>
             <SkipBack className="h-5 w-5 -scale-x-100" />
@@ -1593,7 +1567,7 @@ function VimeoPlayer({
 /* ================================================================== */
 
 export function BlueVideoPlayer(props: BlueVideoPlayerProps) {
-  const { src, poster, watermarkText, lessonId, title, demo = false, tracks, onNext, onPrev, nextLabel, prevLabel } = props;
+  const { src, poster, watermarkText, lessonId, title, demo = false, onNext, onPrev, nextLabel, prevLabel } = props;
   const source = useMemo(() => resolveVideoSource(src), [src]);
 
   if (source.kind === "invalid") {
@@ -1621,10 +1595,10 @@ export function BlueVideoPlayer(props: BlueVideoPlayerProps) {
     );
   }
 
-  if (source.kind === "vimeo") {
+  if (source.kind === "vimeo" || source.kind === "iframe") {
     return (
-      <VimeoPlayer
-        id={source.id}
+      <ProviderIframePlayer
+        embedUrl={source.embedUrl}
         title={title}
         demo={demo}
         onNext={onNext}
@@ -1643,7 +1617,6 @@ export function BlueVideoPlayer(props: BlueVideoPlayerProps) {
       lessonId={lessonId}
       title={title}
       demo={demo}
-      tracks={tracks}
       onNext={onNext}
       onPrev={onPrev}
       nextLabel={nextLabel}

@@ -1,16 +1,16 @@
 import { BlueVideoPlayer } from "@/components/course/blue-video-player";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CheckCircle2, FlaskConical, Gauge, MonitorPlay, Settings2, Subtitles } from "lucide-react";
+import { CheckCircle2, FlaskConical, Gauge, MonitorPlay, Settings2 } from "lucide-react";
 
 /**
  * Public demo for the Blue Video Player.
  *
  *  1. HLS (Mux test stream, Big Buck Bunny): the custom blue player with
  *     REAL quality switching — Auto (adaptive) plus every rendition in the
- *     manifest, plus playback speed, volume, seeking, captions, PiP and
+ *     manifest, plus playback speed, volume, seeking, PiP and
  *     fullscreen. hls.js is loaded lazily only for this .m3u8 source.
  *  2. YouTube (Blender official Big Buck Bunny): official IFrame API with
- *     YouTube's native controls; quality/captions stay with YouTube.
+ *     quality levels reported by the API and applied via setPlaybackQuality.
  *
  * This page is public (see middleware PUBLIC_PATHS) and uses only
  * legitimate, openly hosted test videos.
@@ -41,7 +41,7 @@ export default function VideoPlayerDemoPage() {
         />
         <ul className="grid gap-2 text-sm leading-7 text-slate-600 dark:text-slate-300 sm:grid-cols-2">
           <li className="flex items-start gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue-500" /> تبديل الجودة الحقيقي من قائمة البث (تلقائي / 144p…1080p) مع الحفاظ على موضع التشغيل.</li>
-          <li className="flex items-start gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue-500" /> إعدادات السرعة والترجمة والمسار الصوتي من قائمة الإعدادات.</li>
+          <li className="flex items-start gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue-500" /> إعدادات السرعة والمسار الصوتي من قائمة الإعدادات.</li>
           <li className="flex items-start gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue-500" /> صورة داخل صورة، ملء الشاشة، واختصارات لوحة مفاتيح كاملة.</li>
           <li className="flex items-start gap-2"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-blue-500" /> حفظ موضع المشاهدة والاستئناف عند العودة، مثل دروس المنصة.</li>
         </ul>
@@ -58,22 +58,22 @@ export default function VideoPlayerDemoPage() {
           src="https://www.youtube.com/watch?v=aqz-KE-bpKQ"
         />
         <p className="leading-7 text-slate-600 dark:text-slate-300">
-          فيديوهات YouTube تعمل داخل المنصة عبر واجهة IFrame الرسمية: الجودة والترجمات والملء الشاشة من إعدادات
-          YouTube داخل الفيديو، وشريط المنصة الأزرق أسفله متزامن مع التشغيل (تشغيل، تقدم، صوت، سرعة).
+          فيديوهات YouTube تعمل داخل المنصة عبر واجهة IFrame الرسمية: شريط المنصة الأزرق أسفله متزامن مع التشغيل
+          (تشغيل، تقدم، صوت، سرعة)، والجودة من قائمة الإعدادات تعرض المستويات المتاحة فعليًا من YouTube وتُطبَّق
+          عبر واجهة الـ API الرسمية.
         </p>
       </section>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Settings2 className="h-5 w-5 text-blue-500" /> ملاحظات عن الجودة والترجمة
+            <Settings2 className="h-5 w-5 text-blue-500" /> ملاحظات عن الجودة
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm leading-7 text-slate-600 dark:text-slate-300">
-          <p className="flex items-start gap-2">
-            <Subtitles className="mt-1 h-4 w-4 shrink-0 text-blue-500" />
+          <p>
             لا يعرض المشغل خيارات جودة غير موجودة فعليًا في المصدر: البث HLS يعرض جودات المانيفست فقط، والملفات
-            المفردة تظهر تنبيهًا بأن الجودة ثابتة، وYouTube يترك الجودة والترجمة لواجهته الرسمية.
+            المفردة تظهر تنبيهًا بأن الجودة ثابتة، وYouTube يعرض المستويات التي تُبلغ عنها واجهته الرسمية.
           </p>
           <p>
             يُحفظ اختيار الجودة والسرعة في المتصفح ويُطبَّق تلقائيًا على الفيديوهات التالية عند توفره.
