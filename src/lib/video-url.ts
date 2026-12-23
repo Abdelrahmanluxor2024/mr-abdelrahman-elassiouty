@@ -76,15 +76,16 @@ export function resolveVideoSource(rawInput: string): ResolvedVideoSource {
   if (YOUTUBE_HOSTS.has(host)) {
     const id = youtubeId(url);
     if (!id) return { kind: "invalid", src: "", reason: "bad-youtube-id" };
-    // rel=0 limits post-playback suggestions to the same channel. Quality,
-    // captions and branding remain YouTube's own (controls=1) so nothing is
-    // simulated; the platform's custom bar syncs with the IFrame API.
+    // rel=0 limits post-playback suggestions to the same channel.
+    // controls=0 hides YouTube's native control bar (play, volume, gear,
+    // fullscreen) — every control is the platform's own bar, synced with
+    // the IFrame API. Branding inside the frame stays YouTube's.
     return {
       kind: "youtube",
       id,
       embedUrl:
         `https://www.youtube-nocookie.com/embed/${id}` +
-        `?controls=1&enablejsapi=1&rel=0&playsinline=1&fs=1&iv_load_policy=3`,
+        `?controls=0&enablejsapi=1&rel=0&playsinline=1&fs=1&iv_load_policy=3`,
     };
   }
 
