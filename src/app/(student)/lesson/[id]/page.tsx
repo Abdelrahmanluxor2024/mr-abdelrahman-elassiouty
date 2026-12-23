@@ -17,7 +17,7 @@ import { completeLesson } from "@/app/actions/learning";
 import { REVIEW_4X1_EXAM_ID, REVIEW_4X1_LESSON_2_ID } from "@/lib/review-4x1-ids";
 import { useCurrentStudent } from "@/lib/firebase/use-student-auth";
 import type { FirebaseLesson, FirebaseExam } from "@/lib/firebase/types";
-import { SecureVideoPlayer } from "@/components/course/secure-video-player";
+import { BlueVideoPlayer } from "@/components/course/blue-video-player";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -167,7 +167,7 @@ export default function LessonPage() {
         </h2>
         {current ? (
           <>
-            <SecureVideoPlayer
+            <BlueVideoPlayer
               key={current.id}
               src={current.url}
               watermarkText={`${student.fullName} • ${student.phone}`}
