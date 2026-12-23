@@ -438,6 +438,13 @@ test('YouTube uses official API quality levels alongside blue custom lesson cont
  assert.ok(source.includes('h-[18%]'));
  assert.ok(source.includes('h-[30%]'));
  assert.ok(source.includes('onContextMenu'));
+ // Fullscreen overlays the control bar on the video (full player + timeline).
+ assert.ok(source.includes('isFullscreen ? "absolute inset-0'));
+ assert.ok(source.includes('isFullscreen\n            ? "absolute inset-x-0 bottom-0 z-20'));
+ // Quality calibration popup: short test clip + Done applies to main player.
+ assert.ok(source.includes('function QualityCalibrationPopup'));
+ assert.ok(source.includes('end: 30'));
+ assert.ok(source.includes('معايرة الجودة'));
  assert.ok(source.includes('bg-[#071225]'));
  assert.ok(source.includes('rel: 0'));
  assert.ok(source.includes('iv_load_policy: 3'));
