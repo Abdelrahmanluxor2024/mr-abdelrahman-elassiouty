@@ -93,7 +93,7 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
         width: "100%", height: "100%", videoId,
         playerVars: {
           autoplay: 0, controls: 1, disablekb: 0, fs: 1,
-          rel: 0, playsinline: 1, modestbranding: 1,
+          rel: 0, playsinline: 1, iv_load_policy: 3,
           origin: window.location.origin,
         },
         events: {
@@ -213,14 +213,16 @@ export function SecureVideoPlayer({ src, poster, watermarkText }: Props) {
         ) : (
           <video ref={videoRef} src={source.src} poster={poster} playsInline controls={false} controlsList="nodownload noremoteplayback" disablePictureInPicture onPlay={() => { setPlaying(true); setReady(true); }} onPause={() => setPlaying(false)} onLoadedMetadata={(event) => { setReady(true); setDuration(event.currentTarget.duration || 0); }} onTimeUpdate={(event) => { const v = event.currentTarget; setCurrentTime(v.currentTime); setDuration(v.duration || 0); setProgress(v.duration ? (v.currentTime / v.duration) * 100 : 0); }} onError={() => setPlayerError("تعذر تحميل ملف الفيديو. قد يكون غير متاح أو بصيغة غير مدعومة.")} className="h-full w-full bg-[#030914] object-contain" />
         )}
-        {!ready && !playerError && <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-[#061126]/45" aria-live="polite"><span className="flex items-center gap-3 rounded-full border border-blue-300/20 bg-[#071225]/90 px-4 py-2 text-sm text-blue-100 shadow-lg"><span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-300/30 border-t-blue-400" /> جارٍ تحميل الفيديو</span></div>}
-        {playerError && <div role="alert" className="absolute inset-0 z-30 grid place-items-center bg-[#050b17]/90 p-6 text-center text-sm leading-7 text-white"><span className="max-w-md rounded-2xl border border-blue-300/20 bg-[#0c1a32] px-5 py-4">{playerError}</span></div>}
-        <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] select-none opacity-50">
+        {!videoId && !ready && !playerError && <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-[#061126]/45" aria-live="polite"><span className="flex items-center gap-3 rounded-full border border-blue-300/20 bg-[#071225]/90 px-4 py-2 text-sm text-blue-100 shadow-lg"><span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-300/30 border-t-blue-400" /> جارٍ تحميل الفيديو</span></div>}
+        {!videoId && playerError && <div role="alert" className="absolute inset-0 z-30 grid place-items-center bg-[#050b17]/90 p-6 text-center text-sm leading-7 text-white"><span className="max-w-md rounded-2xl border border-blue-300/20 bg-[#0c1a32] px-5 py-4">{playerError}</span></div>}
+        {!videoId && <div aria-hidden className="pointer-events-none absolute inset-0 z-[5] select-none opacity-50">
           <div className="grid h-full w-full grid-cols-3 grid-rows-3">{Array.from({ length: 9 }).map((_, i) => <div key={i} className="flex items-center justify-center"><span className="-rotate-12 rounded bg-black/20 px-2 py-1 text-[10px] font-semibold text-white/35">{watermarkText}</span></div>)}</div>
-        </div>
-        {!playing && !playerError && ready && <button aria-label="تشغيل الفيديو" onClick={toggle} className="absolute inset-0 z-10 m-auto grid h-16 w-16 place-items-center self-center rounded-full border border-blue-200/35 bg-blue-600/95 text-white shadow-xl shadow-blue-950/50 transition duration-200 hover:scale-105 hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300/60"><Play className="ml-1 h-7 w-7 fill-current" /></button>}
+        </div>}
+        {!videoId && !playing && !playerError && ready && <button aria-label="تشغيل الفيديو" onClick={toggle} className="absolute inset-0 z-10 m-auto grid h-16 w-16 place-items-center self-center rounded-full border border-blue-200/35 bg-blue-600/95 text-white shadow-xl shadow-blue-950/50 transition duration-200 hover:scale-105 hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-300/60"><Play className="ml-1 h-7 w-7 fill-current" /></button>}
       </div>
       <div className="space-y-1 border-t border-blue-300/10 bg-gradient-to-b from-[#0b1930] to-[#071225] px-3 pb-2 pt-2 sm:px-4">
+        {videoId && !ready && !playerError && <p className="px-2 py-1 text-xs text-blue-100/75" aria-live="polite">جارٍ تحميل مشغل YouTube…</p>}
+        {videoId && playerError && <p className="px-2 py-1 text-xs leading-6 text-amber-200" role="alert">{playerError}</p>}
         <input aria-label="التقدم في الفيديو" type="range" min="0" max="100" step="0.1" value={progress} onChange={(e) => seek(Number(e.target.value))} className="h-2 w-full cursor-pointer accent-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300" />
         <div className="flex flex-wrap items-center gap-1 text-xs text-blue-50 sm:gap-2">
           <Button aria-label={playing ? "إيقاف مؤقت" : "تشغيل"} size="icon" variant="ghost" onClick={toggle} className="h-9 w-9 shrink-0 rounded-full text-blue-100 hover:bg-blue-400/15 hover:text-white">{playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}</Button>

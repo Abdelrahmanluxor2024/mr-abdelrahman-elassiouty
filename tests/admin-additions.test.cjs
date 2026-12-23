@@ -420,5 +420,13 @@ test('YouTube keeps native settings for genuine quality and captions alongside b
  assert.ok(source.includes('مستوى الصوت'));
  assert.ok(source.includes('الجودة والترجمة من ⚙'));
  assert.ok(source.includes('bg-[#071225]'));
+ assert.ok(source.includes('rel: 0'));
+ assert.ok(source.includes('iv_load_policy: 3'));
+ assert.ok(source.includes('!videoId && !ready'));
+ assert.ok(source.includes('!videoId && playerError'));
+ assert.ok(!source.includes('modestbranding'));
  assert.ok(urls.includes('controls=1&enablejsapi=1'));
+ assert.ok(urls.includes('rel=0'));
+ assert.ok(urls.includes('iv_load_policy=3'));
+ assert.ok(!urls.includes('modestbranding'));
 });
