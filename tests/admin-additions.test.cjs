@@ -425,7 +425,8 @@ test('lesson playback progress resumes locally and next-lesson navigation stays 
 test('YouTube uses official API quality levels alongside blue custom lesson controls',()=>{
  const source=fs.readFileSync('src/components/course/blue-video-player.tsx','utf8');
  const urls=fs.readFileSync('src/lib/video-url.ts','utf8');
- assert.ok(source.includes('controls: 1'));
+ assert.ok(source.includes('controls: 0'));
+ assert.ok(!source.includes('controls: 1'));
  assert.ok(source.includes('getAvailablePlaybackRates'));
  assert.ok(source.includes('setPlaybackRate'));
  assert.ok(source.includes('seekTo'));
@@ -439,7 +440,7 @@ test('YouTube uses official API quality levels alongside blue custom lesson cont
  assert.ok(source.includes('!ready && !error'));
  assert.ok(source.includes('role="alert"'));
  assert.ok(!source.includes('modestbranding'));
- assert.ok(urls.includes('controls=1&enablejsapi=1'));
+ assert.ok(urls.includes('controls=0&enablejsapi=1'));
  assert.ok(urls.includes('rel=0'));
  assert.ok(urls.includes('iv_load_policy=3'));
  assert.ok(!urls.includes('modestbranding'));

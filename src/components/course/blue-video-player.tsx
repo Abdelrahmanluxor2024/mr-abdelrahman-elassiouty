@@ -4,7 +4,8 @@
  * Blue Video Player — the platform's professional embedded video player.
  *
  * Playback modes (chosen by `resolveVideoSource`, never guessed):
- *  1. YouTube  — official IFrame Player API, `controls: 1`. The blue
+ *  1. YouTube  — official IFrame Player API, `controls: 0` (YouTube's native
+ *     control bar is hidden; all controls are the platform's own). The blue
  *     control bar below the video is synced with the API (play/pause, seek,
  *     volume, speed, fullscreen, progress persistence). Quality is offered
  *     only for levels reported by `getAvailableQualityLevels()` and applied
@@ -1154,7 +1155,9 @@ function YouTubePlayer({
           videoId: id,
           playerVars: {
             autoplay: 0,
-            controls: 1,
+            // Hide YouTube's native control bar — only the platform's
+            // blue controls below the video may be used.
+            controls: 0,
             disablekb: 0,
             fs: 1,
             rel: 0,
