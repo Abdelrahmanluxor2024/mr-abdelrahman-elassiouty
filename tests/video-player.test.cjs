@@ -27,7 +27,7 @@ test('YouTube links resolve to the privacy-enhanced embed', () => {
     assert.equal(result.kind, 'youtube');
     assert.equal(result.id, 'zOjov-2OZ0E');
     assert.match(result.embedUrl, /^https:\/\/www\.youtube-nocookie\.com\/embed\/zOjov-2OZ0E\?/);
-    assert.match(result.embedUrl, /controls=0&enablejsapi=1&rel=0/);
+    assert.match(result.embedUrl, /controls=1&enablejsapi=1&rel=0/);
   }
 });
 

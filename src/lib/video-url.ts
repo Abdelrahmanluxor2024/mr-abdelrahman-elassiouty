@@ -77,15 +77,17 @@ export function resolveVideoSource(rawInput: string): ResolvedVideoSource {
     const id = youtubeId(url);
     if (!id) return { kind: "invalid", src: "", reason: "bad-youtube-id" };
     // rel=0 limits post-playback suggestions to the same channel.
-    // controls=0 hides YouTube's native control bar (play, volume, gear,
-    // fullscreen) — every control is the platform's own bar, synced with
-    // the IFrame API. Branding inside the frame stays YouTube's.
+    // controls=1 keeps YouTube's native control bar: since Oct 2019 the
+    // IFrame API's quality functions are no-ops, so the native settings
+    // gear is the only way to change quality. The player adds shields
+    // over the title overlay and the area above that bar to block stray
+    // clicks, while the gear stays reachable.
     return {
       kind: "youtube",
       id,
       embedUrl:
         `https://www.youtube-nocookie.com/embed/${id}` +
-        `?controls=0&enablejsapi=1&rel=0&playsinline=1&fs=1&iv_load_policy=3`,
+        `?controls=1&enablejsapi=1&rel=0&playsinline=1&fs=1&iv_load_policy=3`,
     };
   }
 

@@ -4,14 +4,14 @@
  * Blue Video Player — the platform's professional embedded video player.
  *
  * Playback modes (chosen by `resolveVideoSource`, never guessed):
- *  1. YouTube  — official IFrame Player API, `controls: 0` (YouTube's native
- *     control bar is hidden; all controls are the platform's own). The blue
+ *  1. YouTube  — official IFrame Player API, `controls: 1`. The blue
  *     control bar below the video is synced with the API (play/pause, seek,
- *     volume, speed, fullscreen, progress persistence). Quality is offered
- *     only for levels reported by `getAvailableQualityLevels()` and applied
- *     via `setPlaybackQuality()`; the applied level is always read back from
- *     `getPlaybackQuality()`, never assumed. Branding/links inside the
- *     frame stay YouTube's.
+ *     volume, speed, fullscreen, progress persistence). Quality is changed
+ *     only through YouTube's own settings gear: since Oct 2019 the API's
+ *     get/setPlaybackQuality functions are no-ops, so a custom quality
+ *     selector would be fake. Transparent shields block clicks on the
+ *     title overlay and the area above YouTube's native control bar
+ *     (end-screen cards), while leaving the gear reachable.
  *  2. Provider iframes (Vimeo, VdoCipher) — plain iframe, no JS API
  *     dependency. The provider's own controls stay genuine; the shell only
  *     adds framing, next/prev and container fullscreen.
@@ -1026,29 +1026,8 @@ type YTPlayer = {
   getAvailablePlaybackRates(): number[];
   getPlaybackRate(): number;
   setPlaybackRate(rate: number): void;
-  getAvailableQualityLevels(): string[];
-  getPlaybackQuality(): string;
-  setPlaybackQuality(quality: string): void;
   destroy(): void;
 };
-
-/** Human labels for YouTube's IFrame API quality codes. */
-const YOUTUBE_QUALITY_LABELS: Record<string, string> = {
-  tiny: "144p",
-  small: "240p",
-  medium: "360p",
-  large: "480p",
-  hd720: "720p",
-  hd1080: "1080p",
-  hd1440: "1440p",
-  hd2160: "2160p",
-  ultra: "4K",
-  default: "تلقائي",
-  auto: "تلقائي",
-};
-function youtubeQualityLabel(quality: string): string {
-  return YOUTUBE_QUALITY_LABELS[quality] || quality;
-}
 type YTApi = { Player: new (element: HTMLElement, options: Record<string, unknown>) => YTPlayer };
 declare global {
   interface Window {
@@ -1092,129 +1071,6 @@ function loadYouTubeApi(): Promise<YTApi> {
   return ytApiPromise!;
 }
 
-/**
- * Quality calibration popup (YouTube only).
- *
- * Plays a short, legitimate test clip (Big Buck Bunny, first 30 seconds)
- * so the viewer can pick a quality on a video that actually reports its
- * levels, then applies the choice to the main player via "تم" (Done).
- * The choice is remembered for subsequent videos.
- */
-function QualityCalibrationPopup({ onDone, onClose }: { onDone: (quality: "auto" | string) => void; onClose: () => void }) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const playerRef = useRef<YTPlayer | null>(null);
-  const [levels, setLevels] = useState<string[]>([]);
-  const [selected, setSelected] = useState<"auto" | string>("auto");
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    if (!hostRef.current) return;
-    let alive = true;
-    loadYouTubeApi()
-      .then((YT) => {
-        if (!alive || !hostRef.current) return;
-        const player = new YT.Player(hostRef.current, {
-          width: "100%",
-          height: "100%",
-          videoId: "aqz-KE-bpKQ",
-          playerVars: {
-            autoplay: 0,
-            controls: 0,
-            enablejsapi: 1,
-            playsinline: 1,
-            start: 0,
-            end: 30,
-            rel: 0,
-            iv_load_policy: 3,
-            origin: window.location.origin,
-          },
-          events: {
-            onReady: (event: { target: YTPlayer }) => {
-              if (!alive) return;
-              setReady(true);
-              setLevels(event.target.getAvailableQualityLevels?.() || []);
-              setDuration(event.target.getDuration() || 0);
-            },
-            onStateChange: (event: { target: YTPlayer }) => {
-              if (!alive) return;
-              setLevels(event.target.getAvailableQualityLevels?.() || []);
-              setDuration(event.target.getDuration() || 0);
-            },
-          },
-        });
-        playerRef.current = player;
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-      playerRef.current?.destroy();
-      playerRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const player = playerRef.current;
-      if (!player || !ready) return;
-      setCurrentTime(player.getCurrentTime?.() || 0);
-      setDuration(player.getDuration?.() || 0);
-      setLevels(player.getAvailableQualityLevels?.() || []);
-    }, 500);
-    return () => window.clearInterval(timer);
-  }, [ready]);
-
-  return (
-    <div
-      className="absolute inset-0 z-50 grid place-items-center bg-[#030914]/85 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="معايرة الجودة"
-      onClick={onClose}
-    >
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-blue-400/30 bg-[#071225] text-white shadow-2xl shadow-blue-950/60" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-blue-300/10 px-4 py-3">
-          <p className="text-sm font-bold">معايرة الجودة</p>
-          <button type="button" aria-label="إغلاق" onClick={onClose} className="grid h-7 w-7 place-items-center rounded-full text-blue-200 transition hover:bg-blue-400/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="relative aspect-video w-full select-none bg-black" onContextMenu={(event) => event.preventDefault()}>
-          <div ref={hostRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0" aria-label="فيديو معايرة الجودة" />
-          {!ready && <Spinner label="جارٍ تحميل فيديو المعايرة…" />}
-        </div>
-        <div className="space-y-1 px-3 py-3">
-          <div dir="ltr" className="flex items-center gap-2 text-xs text-blue-100">
-            <span className="tabular-nums">{formatTime(currentTime)} / {formatTime(duration)}</span>
-            <span className="flex-1" />
-            <span>1×</span>
-          </div>
-          <p className="px-1 pt-1 text-[11px] font-bold text-blue-300">اختر الجودة</p>
-          <SettingsRow label="تلقائي" active={selected === "auto"} onClick={() => setSelected("auto")} />
-          {levels
-            .filter((quality) => quality !== "default" && quality !== "auto")
-            .map((quality) => (
-              <SettingsRow key={quality} label={youtubeQualityLabel(quality)} active={selected === quality} onClick={() => setSelected(quality)} />
-            ))}
-          {levels.length === 0 && (
-            <p className="px-2 py-1 text-xs leading-6 text-blue-100/70">جارٍ قراءة الجودات المتاحة — شغّل الفيديو التجريبي لحظة وستظهر القائمة.</p>
-          )}
-        </div>
-        <div className="border-t border-blue-300/10 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => onDone(selected)}
-            className="w-full rounded-full bg-blue-600 py-2.5 text-sm font-bold text-white transition hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-          >
-            تم
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function YouTubePlayer({
   id,
   poster,
@@ -1251,18 +1107,9 @@ function YouTubePlayer({
   const [duration, setDuration] = useState(0);
   const [rates, setRates] = useState<number[]>([1]);
   const [rate, setRate] = useState(1);
-  const [qualityLevels, setQualityLevels] = useState<string[]>([]);
-  const [currentQuality, setCurrentQuality] = useState("auto");
-  const [selectedQuality, setSelectedQuality] = useState<"auto" | string>("auto");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const lastVolumeRef = useRef(80);
-  // YouTube's setPlaybackQuality is best-effort and often ignored until the
-  // level is buffered, so remember the request and re-apply it from the poll.
-  const pendingQualityRef = useRef<"auto" | string>("auto");
-  const lastQualityRetryRef = useRef(0);
-
   const { watchedPercent, videoCompleted, readSaved, record } = useVideoProgress(lessonId, id);
 
   useEffect(() => {
@@ -1283,9 +1130,11 @@ function YouTubePlayer({
           videoId: id,
           playerVars: {
             autoplay: 0,
-            // Hide YouTube's native control bar — only the platform's
-            // blue controls below the video may be used.
-            controls: 0,
+            // Native controls stay enabled: since Oct 2019 the IFrame API's
+            // quality functions are no-ops, so YouTube's own settings gear
+            // is the only way to change quality. Shields block everything
+            // except that gear.
+            controls: 1,
             disablekb: 0,
             fs: 1,
             rel: 0,
@@ -1310,19 +1159,6 @@ function YouTubePlayer({
                 event.target.setPlaybackRate(savedSpeed);
                 setRate(savedSpeed);
               }
-              // Only genuinely available quality levels are offered.
-              setQualityLevels(event.target.getAvailableQualityLevels?.() || []);
-              setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
-              // Restore the remembered quality once its level is available.
-              const savedQuality = readPref("blue-player:yt-quality");
-              if (savedQuality && savedQuality !== "auto") {
-                const levels = event.target.getAvailableQualityLevels?.() || [];
-                if (levels.includes(savedQuality)) {
-                  pendingQualityRef.current = savedQuality;
-                  setSelectedQuality(savedQuality);
-                  event.target.setPlaybackQuality(savedQuality);
-                }
-              }
             },
             onStateChange: (event: { data: number; target: YTPlayer }) => {
               if (!alive) return;
@@ -1341,13 +1177,6 @@ function YouTubePlayer({
               }
               const available = event.target.getAvailablePlaybackRates?.() || [1];
               setRates(available.length ? available : [1]);
-              setQualityLevels(event.target.getAvailableQualityLevels?.() || []);
-              setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
-            },
-            onPlaybackQualityChange: (event: { target: YTPlayer }) => {
-              if (!alive) return;
-              // Reflect what YouTube actually applied (it may ignore requests).
-              setCurrentQuality(event.target.getPlaybackQuality?.() || "auto");
             },
             onError: (event: { data?: number }) => {
               if (!alive) return;
@@ -1379,15 +1208,6 @@ function YouTubePlayer({
       const total = player.getDuration?.() || 0;
       setCurrentTime(now);
       setDuration(total);
-      setCurrentQuality(player.getPlaybackQuality?.() || "auto");
-      // Levels appear as the video buffers — keep the menu up to date.
-      setQualityLevels(player.getAvailableQualityLevels?.() || []);
-      // Re-apply a manually chosen quality YouTube ignored (throttled).
-      const pending = pendingQualityRef.current;
-      if (pending !== "auto" && Date.now() - lastQualityRetryRef.current > 2000) {
-        lastQualityRetryRef.current = Date.now();
-        player.setPlaybackQuality(pending);
-      }
       if (total > 0 && player.getPlayerState?.() === 1) record(now, total);
     }, 500);
     return () => window.clearInterval(timer);
@@ -1459,22 +1279,6 @@ function YouTubePlayer({
     writePref(PREF_SPEED_KEY, String(next));
   }, []);
 
-  const changeQuality = useCallback((choice: "auto" | string) => {
-    setSelectedQuality(choice);
-    pendingQualityRef.current = choice;
-    writePref("blue-player:yt-quality", choice);
-    // 'default' is YouTube's adaptive mode; specific codes request that level.
-    // The poll re-applies it until onPlaybackQualityChange reports success.
-    playerRef.current?.setPlaybackQuality(choice === "auto" ? "default" : choice);
-  }, []);
-
-  const refreshQualityLevels = useCallback(() => {
-    const player = playerRef.current;
-    if (!player) return;
-    setQualityLevels(player.getAvailableQualityLevels?.() || []);
-    setCurrentQuality(player.getPlaybackQuality?.() || "auto");
-  }, []);
-
   const toggleFullscreen = useCallback(() => {
     const target = shellRef.current;
     if (!target) return;
@@ -1542,12 +1346,13 @@ function YouTubePlayer({
         onDragStart={(event) => event.preventDefault()}
       >
         <div ref={hostRef} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0" aria-label="مشغل فيديو YouTube" />
-        {/* Transparent shields over the top and bottom of the video: they
-            swallow clicks/right-clicks so YouTube's title overlay, end-screen
-            cards and residual UI never receive them. The middle band stays
-            interactive (play/pause, synced via the API). */}
+        {/* Transparent shields: the top one blocks the title/channel overlay
+            (clicking it would open YouTube). The bottom one covers the area
+            above YouTube's native control bar so end-screen cards never get
+            clicks, while leaving the bar itself — including the settings
+            gear for real quality switching — reachable. */}
         <div aria-hidden className="absolute inset-x-0 top-0 z-10 h-[18%] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
-        <div aria-hidden className="absolute inset-x-0 bottom-0 z-10 h-[30%] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
+        <div aria-hidden className="absolute inset-x-0 bottom-12 z-10 h-[calc(28%-3rem)] cursor-default" onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()} />
         {!ready && !error && (
           <Spinner label="جارٍ تحميل مشغل YouTube…" />
         )}
@@ -1608,21 +1413,12 @@ function YouTubePlayer({
           )}
           <span className="min-w-0 flex-1" />
           <div className="relative">
-            <IconButton
-              label="الإعدادات"
-              onClick={() => {
-                setSettingsOpen((open) => {
-                  if (!open) refreshQualityLevels();
-                  return !open;
-                });
-              }}
-              active={settingsOpen}
-            >
+            <IconButton label="الإعدادات" onClick={() => setSettingsOpen((open) => !open)} active={settingsOpen}>
               <Settings2 className="h-5 w-5" />
             </IconButton>
-            {(rate !== 1 || selectedQuality !== "auto") && (
+            {rate !== 1 && (
               <span className="absolute -left-1 -top-1 rounded-full bg-blue-600 px-1.5 py-0.5 text-[9px] font-bold leading-none text-white ring-1 ring-[#071225]">
-                {selectedQuality !== "auto" ? youtubeQualityLabel(selectedQuality) : `${rate}x`}
+                {rate}x
               </span>
             )}
             {settingsOpen && (
@@ -1636,36 +1432,11 @@ function YouTubePlayer({
                     </button>
                   </div>
                   <SettingsSection title="الجودة">
-                    <SettingsRow
-                      label="تلقائي"
-                      hint={currentQuality !== "auto" && currentQuality !== "default" ? `الحالية: ${youtubeQualityLabel(currentQuality)}` : undefined}
-                      active={selectedQuality === "auto"}
-                      onClick={() => changeQuality("auto")}
-                    />
-                    {qualityLevels
-                      .filter((quality) => quality !== "default" && quality !== "auto")
-                      .map((quality) => (
-                        <SettingsRow
-                          key={quality}
-                          label={youtubeQualityLabel(quality)}
-                          hint={currentQuality === quality ? "الحالية" : undefined}
-                          active={selectedQuality === quality}
-                          onClick={() => changeQuality(quality)}
-                        />
-                      ))}
-                    <p className="px-2 pb-1 pt-1 text-[11px] leading-5 text-blue-100/60">
-                      الجودات المعروضة هي المتاحة فعليًا لهذا الفيديو من YouTube، ويُطبَّق الاختيار حسب توفرها.
+                    <p className="px-2 py-1.5 text-xs leading-6 text-blue-100/70">
+                      لتغيير الجودة، اضغط زر الإعدادات (⚙) أسفل الفيديو ثم «الجودة» — دي الطريقة الوحيدة
+                      الشغالة، لأن YouTube شال التحكم في الجودة من الـ API سنة 2019. الجودة الحالية تُختار
+                      تلقائيًا حسب سرعة اتصالك.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSettingsOpen(false);
-                        setCalibrationOpen(true);
-                      }}
-                      className="mx-1 mb-1 flex w-full items-center gap-2 rounded-lg border border-blue-400/30 bg-blue-500/15 px-3 py-2 text-xs font-bold text-blue-100 transition hover:bg-blue-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-                    >
-                      <Gauge className="h-4 w-4" /> معايرة الجودة
-                    </button>
                   </SettingsSection>
                   <SettingsSection title="سرعة التشغيل">
                     {rates.map((speed) => (
@@ -1681,15 +1452,6 @@ function YouTubePlayer({
           </IconButton>
         </div>
       </div>
-      {calibrationOpen && (
-        <QualityCalibrationPopup
-          onDone={(quality) => {
-            changeQuality(quality);
-            setCalibrationOpen(false);
-          }}
-          onClose={() => setCalibrationOpen(false)}
-        />
-      )}
     </div>
   );
 }
